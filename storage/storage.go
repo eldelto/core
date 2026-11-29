@@ -12,7 +12,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/eldelto/core/internal/collections"
 	"github.com/google/uuid"
 	"go.etcd.io/bbolt"
 )
@@ -91,7 +90,7 @@ type WriteTx interface {
 
 type writeTx struct {
 	readTx
-	events map[string]*collections.Set[Storable]
+	events map[string][]Storable
 }
 
 func (w writeTx) WriteTx() writeTx {
@@ -130,10 +129,10 @@ func storeEvent(tx WriteTx, bucket string, old, new Storable) error {
 	wtx := tx.(*writeTx)
 	set := wtx.events[bucket]
 	if set == nil {
-		set = collections.NewSet[Storable]()
+		set = make([]Storable, 0, 10)
 		wtx.events[bucket] = set
 	}
-	set.Add(new)
+	wtx.events[bucket] = append(set, new)
 
 	return nil
 }
@@ -158,9 +157,9 @@ func runPreCommitFuncs[T Storable](tx WriteTx, b Bucket, data T, key []byte) err
 	return nil
 }
 
-func runPostCommitFuncs(b Bucket, changes *collections.Set[Storable]) {
+func runPostCommitFuncs(b Bucket, changes []Storable) {
 	for _, f := range b.PostCommitFuncs {
-		f(b.Name, changes.Slice())
+		f(b.Name, changes)
 	}
 }
 
@@ -226,7 +225,7 @@ func (s *Storage) Write(f WriteTxFunc) error {
 				tx:      btx,
 				buckets: s.buckets,
 			},
-			events: map[string]*collections.Set[Storable]{},
+			events: map[string][]Storable{},
 		}
 
 		btx.OnCommit(func() {

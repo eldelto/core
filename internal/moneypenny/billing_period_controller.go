@@ -3,8 +3,8 @@ package moneypenny
 import (
 	"bytes"
 	"errors"
-	"fmt"
 	"net/http"
+	"slices"
 
 	"github.com/eldelto/core/storage"
 	"github.com/eldelto/core/web"
@@ -28,8 +28,8 @@ func NewBillingPeriodController(store *storage.Storage) chi.Router {
 		errorHandlers.Handle(createBudgetPotHandler(store)))
 	// r.Put("/{periodID}/budgetPot/{budgetPotID}",
 	//errorHandlers.Handle(updateBudgetPotHandler(service)))
-	// r.Delete("/{periodID}/budgetPot/{budgetPotID}",
-	//errorHandlers.Handle(deleteBudgetPotHandler(service)))
+	r.Delete("/{billingPeriodID}/budgetPot/{budgetPotCategory}",
+		errorHandlers.Handle(deleteBudgetPotHandler(store)))
 
 	// r.Post("/{periodID}/transfer", errorHandlers.Handle(createTransferHandler(service)))
 	// r.Delete("/{periodID}/transfer/{transferID}", errorHandlers.Handle(deleteTransferHandler(service)))
@@ -112,9 +112,9 @@ func getBillingPeriodSSEHandler(store *storage.Storage) web.Handler {
 		// - Brotli compression
 		// - Check permissions continuously
 		// - Skip initial state push if nothing changed
+		// - Replace data
 		return storage.OnChange[*BillingPeriod](r.Context(), bp,
 			func(state, bp *BillingPeriod) (*BillingPeriod, error) {
-				fmt.Println(state)
 				buf := bytes.Buffer{}
 				if err := billingPeriodTemplate.Execute(&buf, bp); err != nil {
 					return state, err
@@ -150,8 +150,14 @@ func currentBillingPeriodHandler(store *storage.Storage) web.Handler {
 			return err
 		}
 
-		return billingPeriodTemplate.Execute(w, bp)
+		http.Redirect(w, r, bp.ID.String(), http.StatusSeeOther)
+		return nil
 	}
+}
+
+type createBudgetCategoryForm struct {
+	CategoryName string   `json:"categoryName"`
+	Amount       EuroCent `json:"amount"`
 }
 
 func createBudgetPotHandler(store *storage.Storage) web.Handler {
@@ -166,28 +172,52 @@ func createBudgetPotHandler(store *storage.Storage) web.Handler {
 			return err
 		}
 
-		var bp *BillingPeriod
-		err = store.Read(func(tx storage.ReadTx) error {
-			bp, err = getBillingPeriod(r.Context(), tx, userID, BillingPeriodID(id))
-			return err
-		})
-		if err != nil {
+		var form createBudgetCategoryForm
+		if err := datastar.ReadSignals(r, &form); err != nil {
 			return err
 		}
 
-		// TODO: parse form data
-		bp.BudgetPots = append(bp.BudgetPots, BudgetPot{
-			CategoryName: r.FormValue("categoryName"),
-			Budget:       100000,
-		})
+		return store.Write(func(tx storage.WriteTx) error {
+			bp, err := getBillingPeriod(r.Context(), tx, userID, BillingPeriodID(id))
+			if err != nil {
+				return err
+			}
 
-		err = store.Write(func(tx storage.WriteTx) error {
+			bp.BudgetPots = append(bp.BudgetPots, BudgetPot{
+				CategoryName: form.CategoryName,
+				Budget:       form.Amount,
+			})
+
 			return updateBillingPeriod(r.Context(), tx, bp)
 		})
+	}
+}
+
+func deleteBudgetPotHandler(store *storage.Storage) web.Handler {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		userID, err := web.UserIDFromURLParam(r)
 		if err != nil {
 			return err
 		}
 
-		return nil
+		id, err := web.URLParamAsUUID(r, "billingPeriodID")
+		if err != nil {
+			return err
+		}
+
+		category := chi.URLParam(r, "budgetPotCategory")
+
+		return store.Write(func(tx storage.WriteTx) error {
+			bp, err := getBillingPeriod(r.Context(), tx, userID, BillingPeriodID(id))
+			if err != nil {
+				return err
+			}
+
+			bp.BudgetPots = slices.DeleteFunc(bp.BudgetPots, func(b BudgetPot) bool {
+				return b.CategoryName == category
+			})
+
+			return updateBillingPeriod(r.Context(), tx, bp)
+		})
 	}
 }

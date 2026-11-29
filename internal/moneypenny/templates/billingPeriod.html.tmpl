@@ -1,40 +1,84 @@
 {{define "content"}}
 
-<div id="billingPeriods" data-init="@get('{{.ID}}/sse')">
+<h2 data-init="@get('{{.ID}}/sse')">Billing Period</h2>
 
-  <h2>Billing Period</h2>
+<table>
+  <tbody>
+	<tr>
+	  <td>From</td>
+	  <td>{{.From}}</td>
+	</tr>
+	<tr>
+	  <td>Until</td>
+	  <td>{{.Until}}</td>
+	</tr>
+  </tbody>
+</table>
 
-  <table>
-	<thead>
-	  <tr>
-		<th>From</th>
-		<th>Until</th>
-		<th>Budgets</th>
-		<th>Transfers</th>
-	  </tr>
-	</thead>
+
+<h3>Budget pot</h3>
+
+<table>
+  <thead>
+	<tr>
+	  <th>Category</th>
+	  <th>Budget</th>
+	  <th></th>
+	</tr>
+  </thead>
+  
+  <tbody>
 	
-	<tbody>
-	  <tr>
-		<td>{{.From}}</td>
-		<td>{{.Until}}</td>
-		<td>{{.BudgetPots}}</td>
-		<td>{{.Transfers}}</td>
-	  </tr>
-	</tbody>
-  </table>
+	{{range .BudgetPots}}
+	
+	<tr>
+	  <td>{{.CategoryName}}</td>
+	  <td>{{.Budget}}</td>
+	  <td>
+		<button data-on:click="@delete('{{$.ID}}/budgetPot/{{.CategoryName}}')">
+		  Delete
+		</button>
+	  </td>
+	</tr>
+	
+	{{end}}
+	
+  </tbody>
+</table>
 
+<h4>New budget pot</h4>
 
-  <h3>New budget pot</h3>
+<form data-on:submit="@post('{{.ID}}/budgetPot')">
+  <label for="categoryName">Category</label>
+  <input type="text" id="categoryName" data-bind:categoryName required />
+  <label for="amount">Budget</label>
+  <input type="number" id="amount" data-bind:amount required />
+  <button>Create</button>
+</form>
 
-  <form data-on:submit="@post('{{.ID}}/budgetPot', {contentType: 'form'})">
-	<label for="categoryName">Category</label>
-	<input type="text" id="categoryName" name="categoryName" required />
-	<label for="budget">Budget</label>
-	<input type="number" id="budget" name="budget" required />
-	<button>Create</button>
-  </form>
+<h3>Transfers</h3>
 
-</div>
+<table>
+  <thead>
+	<tr>
+	  <th>EUR</th>
+	  <th>Category</th>
+	  <th>Timestamp</th>
+	</tr>
+  </thead>
+  
+  <tbody>
+	
+	{{range .Transfers}}
+	
+	<tr>
+	  <td>{{.CategoryName}}</td>
+	  <td>{{.Budget}}</td>
+	</tr>
+	
+	{{end}}
+	
+  </tbody>
+</table>
 
 {{end}}
