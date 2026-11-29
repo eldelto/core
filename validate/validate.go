@@ -58,7 +58,7 @@ func NotEqual(field string, data, other any) error {
 }
 
 func BeforeCommit[T Validatable](data T) storage.PreCommitFunc {
-	return func(tx storage.WriteTx, bucket string, old, new any) error {
+	return func(tx storage.WriteTx, bucket string, old, new storage.Storable) error {
 		data, ok := new.(T)
 		if !ok {
 			return fmt.Errorf("validation failed: type=%T, err=%w",

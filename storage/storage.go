@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"reflect"
+	"slices"
 	"time"
 
 	"github.com/eldelto/core/internal/collections"
@@ -20,6 +22,9 @@ var ErrNotFound = errors.New("not found")
 func init() {
 	gob.Register(time.Time{})
 	gob.Register(uuid.UUID{})
+
+	// TODO: Start somewhere else?
+	go cdcFanout()
 }
 
 func itob(v uint64) []byte {
@@ -29,8 +34,8 @@ func itob(v uint64) []byte {
 }
 
 // TODO: Type the commit functions data argument?
-type PreCommitFunc func(tx WriteTx, bucket string, old, new any) error
-type PostCommitFunc func(bucket string, keys [][]byte)
+type PreCommitFunc func(tx WriteTx, bucket string, old, new Storable) error
+type PostCommitFunc func(bucket string, changes []Storable)
 
 type Bucket struct {
 	Name            string
@@ -86,7 +91,7 @@ type WriteTx interface {
 
 type writeTx struct {
 	readTx
-	events map[string]*collections.Set[string]
+	events map[string]*collections.Set[Storable]
 }
 
 func (w writeTx) WriteTx() writeTx {
@@ -121,15 +126,14 @@ func ensureBucketExists(tx WriteTx, buckets ...string) error {
 	return nil
 }
 
-func storeEvent(tx WriteTx, bucket string, old, new any) error {
-	s := new.(Storable)
+func storeEvent(tx WriteTx, bucket string, old, new Storable) error {
 	wtx := tx.(*writeTx)
 	set := wtx.events[bucket]
 	if set == nil {
-		set = collections.NewSet[string]()
+		set = collections.NewSet[Storable]()
 		wtx.events[bucket] = set
 	}
-	set.Add(string(s.BucketKey()))
+	set.Add(new)
 
 	return nil
 }
@@ -154,12 +158,9 @@ func runPreCommitFuncs[T Storable](tx WriteTx, b Bucket, data T, key []byte) err
 	return nil
 }
 
-func runPostCommitFuncs(b Bucket, keys *collections.Set[string]) {
+func runPostCommitFuncs(b Bucket, changes *collections.Set[Storable]) {
 	for _, f := range b.PostCommitFuncs {
-		slice := collections.SetToSlice(keys, func(s string) []byte {
-			return []byte(s)
-		})
-		f(b.Name, slice)
+		f(b.Name, changes.Slice())
 	}
 }
 
@@ -225,17 +226,17 @@ func (s *Storage) Write(f WriteTxFunc) error {
 				tx:      btx,
 				buckets: s.buckets,
 			},
-			events: map[string]*collections.Set[string]{},
+			events: map[string]*collections.Set[Storable]{},
 		}
 
 		btx.OnCommit(func() {
-			for bucketName, keys := range tx.events {
+			for bucketName, changes := range tx.events {
 				bucket, ok := tx.buckets[bucketName]
 				if !ok {
 					panic(fmt.Errorf("update operation triggered for unknown bucket: bucket=%q", bucketName))
 				}
 
-				runPostCommitFuncs(bucket, keys)
+				runPostCommitFuncs(bucket, changes)
 			}
 		})
 
@@ -536,4 +537,88 @@ func Store[T Storable](tx WriteTx, bucketName string, data T, user UserID) error
 	}
 
 	return nil
+}
+
+var (
+	cdcChan        = make(chan Storable)
+	cdcSubscribers = map[reflect.Type][]chan Storable{}
+)
+
+func CDC(bucket string, changes []Storable) {
+	for _, c := range changes {
+		cdcChan <- c
+	}
+}
+
+// CDC worker
+func cdcFanout() {
+	for change := range cdcChan {
+		typ := reflect.TypeOf(change)
+		for _, sub := range cdcSubscribers[typ] {
+			sub <- change
+		}
+	}
+}
+
+func cdcSubscribe[T Storable]() <-chan Storable {
+	var data T
+	typ := reflect.TypeOf(data)
+
+	// TODO: Mutex and stuff
+	subs := cdcSubscribers[typ]
+	ch := make(chan Storable)
+	cdcSubscribers[typ] = append(subs, ch)
+
+	return ch
+}
+
+func cdcUnsubscribe[T Storable](ch <-chan Storable) {
+	var data T
+	typ := reflect.TypeOf(data)
+
+	subs := cdcSubscribers[typ]
+	subs = slices.DeleteFunc(subs, func(c chan Storable) bool {
+		return c == ch
+	})
+	cdcSubscribers[typ] = subs
+}
+
+// Post commit hook -> fan out
+// fan out -> subscribers
+
+func OnChangeFunc[T Storable](ctx context.Context, state T, filter func(new T) bool, f func(state, new T) (T, error)) error {
+	var (
+		data     T
+		dataChan = cdcSubscribe[T]()
+		err      error
+	)
+	defer cdcUnsubscribe[T](dataChan)
+
+	if _, err := f(state, state); err != nil {
+		return err
+	}
+
+	for {
+		select {
+		case new := <-dataChan:
+			data = new.(T)
+			if !filter(data) {
+				// Another entity we don't care about.
+				continue
+			}
+
+			state, err = f(state, data)
+			if err != nil {
+				return err
+			}
+		case <-ctx.Done():
+			return nil
+		}
+	}
+}
+
+func OnChange[T Storable](ctx context.Context, state T, f func(state, new T) (T, error)) error {
+	return OnChangeFunc(ctx, state, func(new T) bool {
+		return bytes.Equal(state.BucketKey(), new.BucketKey())
+	}, f)
 }

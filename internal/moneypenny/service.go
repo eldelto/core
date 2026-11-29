@@ -105,6 +105,7 @@ func Initialize(store *storage.Storage) {
 		PreCommitFuncs: []storage.PreCommitFunc{
 			validate.BeforeCommit(&BillingPeriod{}),
 		},
+		PostCommitFuncs: []storage.PostCommitFunc{storage.CDC},
 	})
 }
 
@@ -333,6 +334,28 @@ func createNextBillingPeriod(ctx context.Context, tx storage.WriteTx,
 	}
 
 	return &bp, err
+}
+
+func updateBillingPeriod(ctx context.Context, tx storage.WriteTx, bp *BillingPeriod) error {
+	cap, err := auth.FromContext(ctx)
+	if err != nil {
+		return err
+	}
+
+	if err := cap.RequireWrite(billingPeriodResource(bp.UserID, bp.ID.String())); err != nil {
+		return err
+	}
+
+	user, err := cap.RequireUser()
+	if err != nil {
+		return err
+	}
+
+	if err := storage.Store(tx, billingPeriodBucket, bp, user.ID); err != nil {
+		return fmt.Errorf("update billing period: %w", err)
+	}
+
+	return err
 }
 
 // Category

@@ -238,7 +238,7 @@ func TestPreCommitFuncs(t *testing.T) {
 	store.RegisterBucket(storage.Bucket{
 		Name: bucketName,
 		PreCommitFuncs: []storage.PreCommitFunc{
-			func(tx storage.WriteTx, bucket string, old, new any) error {
+			func(tx storage.WriteTx, bucket string, old, new storage.Storable) error {
 				changes = append(changes, change{
 					bucket: bucket,
 					old:    old.(*payload),
@@ -280,7 +280,7 @@ func TestPreCommitFuncRollback(t *testing.T) {
 	store.RegisterBucket(storage.Bucket{
 		Name: bucketName,
 		PreCommitFuncs: []storage.PreCommitFunc{
-			func(tx storage.WriteTx, bucket string, old, new any) error {
+			func(tx storage.WriteTx, bucket string, old, new storage.Storable) error {
 				return errors.New("test failure")
 			},
 		},
@@ -306,16 +306,16 @@ func TestPostCommitFuncs(t *testing.T) {
 	store := newStorage(t)
 
 	type change struct {
-		bucket string
-		ids    [][]byte
+		bucket    string
+		storables []storage.Storable
 	}
 	changes := []change{}
 
 	store.RegisterBucket(storage.Bucket{
 		Name: bucketName,
 		PostCommitFuncs: []storage.PostCommitFunc{
-			func(bucket string, ids [][]byte) {
-				changes = append(changes, change{bucket, ids})
+			func(bucket string, storables []storage.Storable) {
+				changes = append(changes, change{bucket, storables})
 			},
 		},
 	})
@@ -329,7 +329,7 @@ func TestPostCommitFuncs(t *testing.T) {
 	AssertNoError(t, err, "storage.Store")
 	AssertEquals(t, 1, len(changes), "post commit invocations")
 	AssertEquals(t, "payload", changes[0].bucket, "post commit bucket")
-	AssertEquals(t, [][]byte{p.BucketKey()}, changes[0].ids, "post commit ids")
+	AssertEquals(t, []storage.Storable{p}, changes[0].storables, "post commit storables")
 }
 
 func toIntArray(bytes []byte) []int {

@@ -1,25 +1,40 @@
 {{define "content"}}
 
-<h2>Billing Period</h2>
+<div id="billingPeriods" data-init="@get('{{.ID}}/sse')">
 
-<table>
-  <thead>
-	<tr>
-	  <th>From</th>
-	  <th>Until</th>
-	  <th>Budgets</th>
-	  <th>Transfers</th>
-	</tr>
-  </thead>
-  
-  <tbody>
-	<tr>
-	  <td>{{.From}}</td>
-	  <td>{{.Until}}</td>
-	  <td>{{.BudgetPots}}</td>
-	  <td>{{.Transfers}}</td>
-	</tr>
-  </tbody>
-</table>
+  <h2>Billing Period</h2>
+
+  <table>
+	<thead>
+	  <tr>
+		<th>From</th>
+		<th>Until</th>
+		<th>Budgets</th>
+		<th>Transfers</th>
+	  </tr>
+	</thead>
+	
+	<tbody>
+	  <tr>
+		<td>{{.From}}</td>
+		<td>{{.Until}}</td>
+		<td>{{.BudgetPots}}</td>
+		<td>{{.Transfers}}</td>
+	  </tr>
+	</tbody>
+  </table>
+
+
+  <h3>New budget pot</h3>
+
+  <form data-on:submit="@post('{{.ID}}/budgetPot', {contentType: 'form'})">
+	<label for="categoryName">Category</label>
+	<input type="text" id="categoryName" name="categoryName" required />
+	<label for="budget">Budget</label>
+	<input type="number" id="budget" name="budget" required />
+	<button>Create</button>
+  </form>
+
+</div>
 
 {{end}}
