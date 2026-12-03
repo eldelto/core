@@ -55,6 +55,10 @@ type BudgetPot struct {
 
 type TransferID uuid.UUID
 
+func (t TransferID) String() string {
+	return uuid.UUID(t).String()
+}
+
 type Transfer struct {
 	ID           TransferID
 	Amount       EuroCent
@@ -81,12 +85,40 @@ func (bp *BillingPeriod) BucketKey() []byte {
 	return bp.ID[:]
 }
 
+func validateBudgetPot(field string, p BudgetPot) error {
+	return validate.NotEmpty(field+" category name", p.CategoryName)
+}
+
+func validateTransfer(field string, t Transfer) error {
+	// TODO: Date within billing period
+	return validate.NotEmpty(field+" category name", t.CategoryName)
+}
+
 func (bp *BillingPeriod) Validate() error {
 	return errors.Join(
 		validate.NotEqual("from", bp.From, time.Time{}),
 		validate.NotEqual("until", bp.Until, time.Time{}),
 		validate.True("from, until", bp.From.Before(bp.Until), "from must be before until"),
+		validate.Each("budget pot", bp.BudgetPots, validateBudgetPot),
+		validate.Each("transfer", bp.Transfers, validateTransfer),
 	)
+}
+
+func (bp *BillingPeriod) AddTransfer(category string, date time.Time, amount EuroCent) error {
+	id, err := uuid.NewRandom()
+	if err != nil {
+		return fmt.Errorf("add transfer: %w", err)
+	}
+
+	t := Transfer{
+		ID:           TransferID(id),
+		CategoryName: category,
+		Amount:       amount,
+		DateTime:     date,
+	}
+	bp.Transfers = append(bp.Transfers, t)
+
+	return nil
 }
 
 func Initialize(store *storage.Storage) {

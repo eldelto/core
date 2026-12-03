@@ -57,6 +57,15 @@ func NotEqual(field string, data, other any) error {
 	return True(field, data != other, fmt.Sprintf("%v should not equal %v", data, other))
 }
 
+func Each[T any](field string, data []T, f func(field string, d T) error) error {
+	var err error
+	for _, d := range data {
+		err = errors.Join(err, f(field, d))
+	}
+
+	return err
+}
+
 func BeforeCommit[T Validatable](data T) storage.PreCommitFunc {
 	return func(tx storage.WriteTx, bucket string, old, new storage.Storable) error {
 		data, ok := new.(T)

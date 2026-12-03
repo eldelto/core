@@ -1,16 +1,16 @@
 {{define "content"}}
 
-<h2 data-init="@get('{{.ID}}/sse')">Billing Period</h2>
+<h2 data-init="@get('{{.BP.ID}}/sse')">Billing Period</h2>
 
 <table>
   <tbody>
 	<tr>
 	  <td>From</td>
-	  <td>{{.From}}</td>
+	  <td>{{.BP.From}}</td>
 	</tr>
 	<tr>
 	  <td>Until</td>
-	  <td>{{.Until}}</td>
+	  <td>{{.BP.Until}}</td>
 	</tr>
   </tbody>
 </table>
@@ -29,13 +29,13 @@
   
   <tbody>
 	
-	{{range .BudgetPots}}
+	{{range .BP.BudgetPots}}
 	
 	<tr>
 	  <td>{{.CategoryName}}</td>
 	  <td>{{.Budget}}</td>
 	  <td>
-		<button data-on:click="@delete('{{$.ID}}/budgetPot/{{.CategoryName}}')">
+		<button data-on:click="@delete('{{$.BP.ID}}/budgetPot/{{.CategoryName}}')">
 		  Delete
 		</button>
 	  </td>
@@ -48,32 +48,51 @@
 
 <h4>New budget pot</h4>
 
-<form data-on:submit="@post('{{.ID}}/budgetPot')">
+<form data-on:submit="@post('{{.BP.ID}}/budgetPot', {contentType: 'form'})">
   <label for="categoryName">Category</label>
-  <input type="text" id="categoryName" data-bind:categoryName required />
+  <input type="text" id="categoryName" name="categoryName" required />
   <label for="amount">Budget</label>
-  <input type="number" id="amount" data-bind:amount required />
+  <input type="number" id="amount" name="amount" required />
   <button>Create</button>
 </form>
 
 <h3>Transfers</h3>
 
+<h4>New transfer</h4>
+
+<form data-on:submit="@post('{{.BP.ID}}/transfer', {contentType: 'form'})">
+  <label for="categoryName">Category</label>
+  <input type="text" id="categoryName" name="categoryName" required />
+  <label for="date">Date</label>
+  <input type="date" id="date" name="date" required value="{{.Today}}" />
+  <label for="amount">EUR</label>
+  <input type="number" id="amount" name="amount" required />
+  <button>Create</button>
+</form>
+
 <table>
   <thead>
 	<tr>
-	  <th>EUR</th>
-	  <th>Category</th>
 	  <th>Timestamp</th>
+	  <th>Category</th>
+	  <th>EUR</th>
+	  <th></th>
 	</tr>
   </thead>
   
   <tbody>
 	
-	{{range .Transfers}}
+	{{range .BP.Transfers}}
 	
 	<tr>
+	  <td>{{.DateTime.Format "2006-01-02"}}</td>
 	  <td>{{.CategoryName}}</td>
-	  <td>{{.Budget}}</td>
+	  <td>{{.Amount}}</td>
+	  <td>
+		<button data-on:click="@delete('{{$.BP.ID}}/transfer/{{.ID}}')">
+		  Delete
+		</button>
+	  </td>
 	</tr>
 	
 	{{end}}

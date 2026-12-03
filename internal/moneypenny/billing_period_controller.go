@@ -5,9 +5,11 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"time"
 
 	"github.com/eldelto/core/storage"
 	"github.com/eldelto/core/web"
+	"github.com/eldelto/core/web/form"
 	"github.com/go-chi/chi/v5"
 	"github.com/starfederation/datastar-go/datastar"
 )
@@ -31,8 +33,8 @@ func NewBillingPeriodController(store *storage.Storage) chi.Router {
 	r.Delete("/{billingPeriodID}/budgetPot/{budgetPotCategory}",
 		errorHandlers.Handle(deleteBudgetPotHandler(store)))
 
-	// r.Post("/{periodID}/transfer", errorHandlers.Handle(createTransferHandler(service)))
-	// r.Delete("/{periodID}/transfer/{transferID}", errorHandlers.Handle(deleteTransferHandler(service)))
+	r.Post("/{billingPeriodID}/transfer", errorHandlers.Handle(createTransferHandler(store)))
+	r.Delete("/{billingPeriodID}/transfer/{transferID}", errorHandlers.Handle(deleteTransferHandler(store)))
 
 	// web.CRUD[*BudgetPot](r, "/{periodID}", "budgetPot")
 
@@ -59,6 +61,11 @@ func listBillingPeriodsHandler(store *storage.Storage) web.Handler {
 	}
 }
 
+type billingPeriodData struct {
+	BP    *BillingPeriod
+	Today string
+}
+
 func getBillingPeriodHandler(store *storage.Storage) web.Handler {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		userID, err := web.UserIDFromURLParam(r)
@@ -80,7 +87,12 @@ func getBillingPeriodHandler(store *storage.Storage) web.Handler {
 			return err
 		}
 
-		return billingPeriodTemplate.Execute(w, bp)
+		data := billingPeriodData{
+			BP:    bp,
+			Today: time.Now().Format(time.DateOnly),
+		}
+
+		return billingPeriodTemplate.Execute(w, data)
 	}
 }
 
@@ -105,6 +117,11 @@ func getBillingPeriodSSEHandler(store *storage.Storage) web.Handler {
 			return err
 		}
 
+		data := billingPeriodData{
+			BP:    bp,
+			Today: time.Now().Format(time.DateOnly),
+		}
+
 		sse := datastar.NewSSE(w, r)
 
 		// TODO:
@@ -115,10 +132,13 @@ func getBillingPeriodSSEHandler(store *storage.Storage) web.Handler {
 		// - Replace data
 		return storage.OnChange[*BillingPeriod](r.Context(), bp,
 			func(state, bp *BillingPeriod) (*BillingPeriod, error) {
+				data.BP = bp
+
 				buf := bytes.Buffer{}
-				if err := billingPeriodTemplate.Execute(&buf, bp); err != nil {
+				if err := billingPeriodTemplate.Execute(&buf, data); err != nil {
 					return state, err
 				}
+
 				sse.PatchElements(buf.String())
 				return bp, err
 			})
@@ -156,8 +176,8 @@ func currentBillingPeriodHandler(store *storage.Storage) web.Handler {
 }
 
 type createBudgetCategoryForm struct {
-	CategoryName string   `json:"categoryName"`
-	Amount       EuroCent `json:"amount"`
+	CategoryName string
+	Amount       EuroCent
 }
 
 func createBudgetPotHandler(store *storage.Storage) web.Handler {
@@ -172,9 +192,10 @@ func createBudgetPotHandler(store *storage.Storage) web.Handler {
 			return err
 		}
 
-		var form createBudgetCategoryForm
-		if err := datastar.ReadSignals(r, &form); err != nil {
-			return err
+		// TODO: Auto-parse form
+		form := createBudgetCategoryForm{
+			CategoryName: r.PostFormValue("categoryName"),
+			Amount:       EuroCent(form.Int(r, "amount")),
 		}
 
 		return store.Write(func(tx storage.WriteTx) error {
@@ -215,6 +236,78 @@ func deleteBudgetPotHandler(store *storage.Storage) web.Handler {
 
 			bp.BudgetPots = slices.DeleteFunc(bp.BudgetPots, func(b BudgetPot) bool {
 				return b.CategoryName == category
+			})
+
+			return updateBillingPeriod(r.Context(), tx, bp)
+		})
+	}
+}
+
+type createTransferForm struct {
+	CategoryName string
+	Amount       EuroCent
+	Date         time.Time
+}
+
+func createTransferHandler(store *storage.Storage) web.Handler {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		userID, err := web.UserIDFromURLParam(r)
+		if err != nil {
+			return err
+		}
+
+		id, err := web.URLParamAsUUID(r, "billingPeriodID")
+		if err != nil {
+			return err
+		}
+
+		// TODO: Auto-parse form
+		form := createTransferForm{
+			CategoryName: r.PostFormValue("categoryName"),
+			Amount:       EuroCent(form.Int(r, "amount")),
+			Date:         form.Date(r, "date"),
+		}
+
+		return store.Write(func(tx storage.WriteTx) error {
+			bp, err := getBillingPeriod(r.Context(), tx, userID, BillingPeriodID(id))
+			if err != nil {
+				return err
+			}
+
+			if err := bp.AddTransfer(form.CategoryName, form.Date, form.Amount); err != nil {
+				return err
+			}
+
+			return updateBillingPeriod(r.Context(), tx, bp)
+		})
+	}
+}
+
+func deleteTransferHandler(store *storage.Storage) web.Handler {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		userID, err := web.UserIDFromURLParam(r)
+		if err != nil {
+			return err
+		}
+
+		bpID, err := web.URLParamAsUUID(r, "billingPeriodID")
+		if err != nil {
+			return err
+		}
+
+		id, err := web.URLParamAsUUID(r, "transferID")
+		if err != nil {
+			return err
+		}
+
+		return store.Write(func(tx storage.WriteTx) error {
+			bp, err := getBillingPeriod(r.Context(), tx, userID, BillingPeriodID(bpID))
+			if err != nil {
+				return err
+			}
+
+			bp.Transfers = slices.DeleteFunc(bp.Transfers, func(t Transfer) bool {
+				return t.ID == TransferID(id)
 			})
 
 			return updateBillingPeriod(r.Context(), tx, bp)

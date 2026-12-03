@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/mail"
 	"strconv"
+	"time"
 )
 
 var (
@@ -44,7 +45,7 @@ func Optional[T any](f ParsingFunc[T]) *T {
 func String(r *http.Request, field string) string {
 	s := r.PostFormValue(field)
 	if s == "" {
-		panic(errNotSet)
+		panic(fmt.Errorf("%q: err=%w", field, errNotSet))
 	}
 
 	return s
@@ -78,4 +79,14 @@ func Email(r *http.Request, field string) mail.Address {
 	}
 
 	return *email
+}
+
+func Date(r *http.Request, field string) time.Time {
+	raw := String(r, field)
+	time, err := time.Parse(time.DateOnly, raw)
+	if err != nil {
+		panic(err)
+	}
+
+	return time
 }
