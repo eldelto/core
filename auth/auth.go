@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/mail"
 	"net/url"
+	"path"
 	"time"
 
 	"github.com/eldelto/core/storage"
@@ -33,6 +34,7 @@ type Config struct {
 	Host          *url.URL
 	DefaultSender *mail.Address
 	LoginPath     string
+	LoginRedirect func(userID storage.UserID) string
 }
 
 type Service struct {
@@ -297,6 +299,15 @@ func (s *Service) logout(ctx context.Context, tx storage.WriteTx,
 	}
 
 	return revokeAllUserCapabilities(tx, user)
+}
+
+func (s *Service) LoginRedirect(userID storage.UserID) string {
+	f := s.config.LoginRedirect
+	if f == nil {
+		return path.Join("/user", userID.String())
+	}
+
+	return f(userID)
 }
 
 func (s *Service) setCapabilityCookie(w http.ResponseWriter, capID CapabilityID,

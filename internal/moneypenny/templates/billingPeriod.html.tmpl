@@ -23,17 +23,19 @@
 	<tr>
 	  <th>Category</th>
 	  <th>Budget</th>
+	  <th>Spent</th>
 	  <th></th>
 	</tr>
   </thead>
   
   <tbody>
 	
-	{{range .BP.BudgetPots}}
+	{{range .BudgetPots}}
 	
 	<tr>
 	  <td>{{.CategoryName}}</td>
 	  <td>{{.Budget}}</td>
+	  <td>{{.Spent}}</td>
 	  <td>
 		<button data-on:click="@delete('{{$.BP.ID}}/budgetPot/{{.CategoryName}}')">
 		  Delete
@@ -62,11 +64,22 @@
 
 <form data-on:submit="@post('{{.BP.ID}}/transfer', {contentType: 'form'})">
   <label for="categoryName">Category</label>
-  <input type="text" id="categoryName" name="categoryName" required />
-  <label for="date">Date</label>
-  <input type="date" id="date" name="date" required value="{{.Today}}" />
+  <select name="categoryName" id="categoryName">
+	{{range .Categories}}
+	<option value="{{.}}">{{.}}</option>
+	{{end}}
+  </select>
+  
   <label for="amount">EUR</label>
   <input type="number" id="amount" name="amount" required />
+  
+  <label for="description">Description</label>
+  <input type="text" id="description" name="description" required />
+  
+  <label for="date">Date</label>
+  <input type="date" id="date" name="date" required
+		 value="{{.Today}}" />
+  
   <button>Create</button>
 </form>
 
@@ -75,6 +88,7 @@
 	<tr>
 	  <th>Timestamp</th>
 	  <th>Category</th>
+	  <th>Description</th>
 	  <th>EUR</th>
 	  <th></th>
 	</tr>
@@ -87,6 +101,7 @@
 	<tr>
 	  <td>{{.DateTime.Format "2006-01-02"}}</td>
 	  <td>{{.CategoryName}}</td>
+	  <td>{{.Description}}</td>
 	  <td>{{.Amount}}</td>
 	  <td>
 		<button data-on:click="@delete('{{$.BP.ID}}/transfer/{{.ID}}')">

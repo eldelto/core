@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/eldelto/core/internal/collections"
 	"github.com/eldelto/core/storage"
 	"github.com/eldelto/core/web"
 	"github.com/eldelto/core/web/form"
@@ -61,9 +62,50 @@ func listBillingPeriodsHandler(store *storage.Storage) web.Handler {
 	}
 }
 
+type budgetPotView struct {
+	BudgetPot
+	Spent EuroCent
+}
+
 type billingPeriodData struct {
-	BP    *BillingPeriod
-	Today string
+	BP         *BillingPeriod
+	Categories []string
+	BudgetPots []budgetPotView
+	Today      string
+}
+
+func categories(bp *BillingPeriod) []string {
+	categories := collections.NewSet[string]()
+	for _, p := range bp.BudgetPots {
+		categories.Add(p.CategoryName)
+	}
+
+	res := categories.Slice()
+	slices.Sort(res)
+	return res
+}
+
+func spent(bp *BillingPeriod, p BudgetPot) EuroCent {
+	var spent EuroCent
+	for _, t := range bp.Transfers {
+		if t.CategoryName == p.CategoryName {
+			spent += t.Amount
+		}
+	}
+
+	return spent
+}
+
+func makeBudgetPotView(bp *BillingPeriod) []budgetPotView {
+	vs := make([]budgetPotView, len(bp.BudgetPots))
+	for i, p := range bp.BudgetPots {
+		vs[i] = budgetPotView{
+			BudgetPot: p,
+			Spent:     spent(bp, p),
+		}
+	}
+
+	return vs
 }
 
 func getBillingPeriodHandler(store *storage.Storage) web.Handler {
@@ -88,8 +130,10 @@ func getBillingPeriodHandler(store *storage.Storage) web.Handler {
 		}
 
 		data := billingPeriodData{
-			BP:    bp,
-			Today: time.Now().Format(time.DateOnly),
+			BP:         bp,
+			Categories: categories(bp),
+			BudgetPots: makeBudgetPotView(bp),
+			Today:      time.Now().Format(time.DateOnly),
 		}
 
 		return billingPeriodTemplate.Execute(w, data)
@@ -118,8 +162,10 @@ func getBillingPeriodSSEHandler(store *storage.Storage) web.Handler {
 		}
 
 		data := billingPeriodData{
-			BP:    bp,
-			Today: time.Now().Format(time.DateOnly),
+			BP:         bp,
+			Categories: categories(bp),
+			BudgetPots: makeBudgetPotView(bp),
+			Today:      time.Now().Format(time.DateOnly),
 		}
 
 		sse := datastar.NewSSE(w, r)
@@ -133,6 +179,8 @@ func getBillingPeriodSSEHandler(store *storage.Storage) web.Handler {
 		return storage.OnChange[*BillingPeriod](r.Context(), bp,
 			func(state, bp *BillingPeriod) (*BillingPeriod, error) {
 				data.BP = bp
+				data.Categories = categories(bp)
+				data.BudgetPots = makeBudgetPotView(bp)
 
 				buf := bytes.Buffer{}
 				if err := billingPeriodTemplate.Execute(&buf, data); err != nil {
@@ -246,6 +294,7 @@ func deleteBudgetPotHandler(store *storage.Storage) web.Handler {
 type createTransferForm struct {
 	CategoryName string
 	Amount       EuroCent
+	Description  string
 	Date         time.Time
 }
 
@@ -262,9 +311,11 @@ func createTransferHandler(store *storage.Storage) web.Handler {
 		}
 
 		// TODO: Auto-parse form
+		// - Disable form during sending
 		form := createTransferForm{
 			CategoryName: r.PostFormValue("categoryName"),
 			Amount:       EuroCent(form.Int(r, "amount")),
+			Description:  r.PostFormValue("description"),
 			Date:         form.Date(r, "date"),
 		}
 
@@ -274,7 +325,8 @@ func createTransferHandler(store *storage.Storage) web.Handler {
 				return err
 			}
 
-			if err := bp.AddTransfer(form.CategoryName, form.Date, form.Amount); err != nil {
+			if err := bp.AddTransfer(form.CategoryName, form.Amount, form.Description,
+				form.Date); err != nil {
 				return err
 			}
 

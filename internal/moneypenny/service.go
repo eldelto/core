@@ -24,6 +24,7 @@ var year = time.Hour * 24 * 365
 
 type EuroCent int64
 
+// TODO: Can we actually remove categories?
 type Category struct {
 	Name string
 }
@@ -61,8 +62,9 @@ func (t TransferID) String() string {
 
 type Transfer struct {
 	ID           TransferID
-	Amount       EuroCent
 	CategoryName string
+	Amount       EuroCent
+	Description  string
 	DateTime     time.Time
 }
 
@@ -91,7 +93,10 @@ func validateBudgetPot(field string, p BudgetPot) error {
 
 func validateTransfer(field string, t Transfer) error {
 	// TODO: Date within billing period
-	return validate.NotEmpty(field+" category name", t.CategoryName)
+	return errors.Join(
+		validate.NotEmpty(field+" category name", t.CategoryName),
+		validate.NotEmpty(field+" description", t.Description),
+	)
 }
 
 func (bp *BillingPeriod) Validate() error {
@@ -104,7 +109,8 @@ func (bp *BillingPeriod) Validate() error {
 	)
 }
 
-func (bp *BillingPeriod) AddTransfer(category string, date time.Time, amount EuroCent) error {
+func (bp *BillingPeriod) AddTransfer(category string, amount EuroCent, description string,
+	date time.Time) error {
 	id, err := uuid.NewRandom()
 	if err != nil {
 		return fmt.Errorf("add transfer: %w", err)
@@ -114,6 +120,7 @@ func (bp *BillingPeriod) AddTransfer(category string, date time.Time, amount Eur
 		ID:           TransferID(id),
 		CategoryName: category,
 		Amount:       amount,
+		Description:  description,
 		DateTime:     date,
 	}
 	bp.Transfers = append(bp.Transfers, t)
@@ -305,12 +312,25 @@ func currentBillingPeriod(ctx context.Context, tx storage.ReadTx,
 	return bp, err
 }
 
-func firstOfMonth(t time.Time) time.Time {
-	return time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, time.UTC)
+// TODO: Move to settings
+const cutoffDay = 15
+
+func createFrom(t time.Time) time.Time {
+	month := t.Month()
+	if t.Day() < cutoffDay {
+		month--
+	}
+
+	return time.Date(t.Year(), month, cutoffDay, 0, 0, 0, 0, time.UTC)
 }
 
-func lastOfMonth(t time.Time) time.Time {
-	return time.Date(t.Year(), t.Month()+1, 1, 0, 0, 0, -1, time.UTC)
+func createUntil(t time.Time) time.Time {
+	month := t.Month()
+	if t.Day() < cutoffDay {
+		month--
+	}
+
+	return time.Date(t.Year(), month+1, cutoffDay, 0, 0, 0, -1, time.UTC)
 }
 
 func createNextBillingPeriod(ctx context.Context, tx storage.WriteTx,
@@ -350,8 +370,8 @@ func createNextBillingPeriod(ctx context.Context, tx storage.WriteTx,
 		return nil, fmt.Errorf("create next billing period: %w", err)
 	}
 
-	from := firstOfMonth(now)
-	until := lastOfMonth(now)
+	from := createFrom(now)
+	until := createUntil(now)
 	bp := BillingPeriod{
 		ID:         BillingPeriodID(id),
 		UserID:     userID,
