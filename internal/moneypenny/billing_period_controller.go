@@ -9,6 +9,7 @@ import (
 
 	"github.com/eldelto/core/internal/collections"
 	"github.com/eldelto/core/storage"
+	"github.com/eldelto/core/validate"
 	"github.com/eldelto/core/web"
 	"github.com/eldelto/core/web/form"
 	"github.com/go-chi/chi/v5"
@@ -139,6 +140,21 @@ func getBillingPeriodHandler(store *storage.Storage) web.Handler {
 		return billingPeriodTemplate.Execute(w, data)
 	}
 }
+
+type Resource[D storage.Storable, I validate.Validatable, O any] struct {
+	BasePath   string
+	Name       string
+	Data       D
+	InputForm  I
+	OutputForm O
+}
+
+// Abstract steps
+// LIST -
+// GET - Parse the IDs from URL
+// POST
+// PUT
+// DELETE
 
 func getBillingPeriodSSEHandler(store *storage.Storage) web.Handler {
 	return func(w http.ResponseWriter, r *http.Request) error {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	_ "net/http/pprof"
 	"net/mail"
 	"net/url"
 	"os"
@@ -56,7 +57,7 @@ func main() {
 	mailer := web.NewMailer(host.String(), smtpHost, int(smtpPort),
 		smtpUser, smtpPassword)
 
-	defaultSender, err := mail.ParseAddress("no-reply@thy.computer")
+	defaultSender, err := mail.ParseAddress("no-reply@eldelto.net")
 	if err != nil {
 		log.Fatal(err)
 	}

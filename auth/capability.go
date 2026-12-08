@@ -13,8 +13,19 @@ import (
 	"github.com/eldelto/core/storage"
 	"github.com/eldelto/core/validate"
 	"github.com/google/uuid"
+	"github.com/hashicorp/golang-lru/v2"
 	"golang.org/x/crypto/argon2"
 )
+
+var hashCash *lru.Cache[CapabilityID, CapabilityHash]
+
+func init() {
+	var err error
+	hashCash, err = lru.New[CapabilityID, CapabilityHash](128)
+	if err != nil {
+		panic(err)
+	}
+}
 
 type Role uint
 
@@ -204,8 +215,15 @@ func (c *CapabilityCtx) RequireWrite(res Resource) error {
 }
 
 func hash(id CapabilityID) CapabilityHash {
-	return argon2.IDKey(id[:], []byte("j3ij?aSDi3jl1"),
+	if hash, ok := hashCash.Get(id); ok {
+		return hash
+	}
+
+	hash := argon2.IDKey(id[:], []byte("j3ij?aSDi3jl1"),
 		3, 64*1024, 4, 32)
+	hashCash.Add(id, hash)
+
+	return hash
 }
 
 func validUntil(validFor time.Duration) time.Time {
