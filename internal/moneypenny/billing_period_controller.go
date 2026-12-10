@@ -68,11 +68,17 @@ type budgetPotView struct {
 	Spent EuroCent
 }
 
+type budgetPotForm struct {
+	CategoryName string
+	Amount       EuroCent
+}
+
 type billingPeriodData struct {
-	BP         *BillingPeriod
-	Categories []string
-	BudgetPots []budgetPotView
-	Today      string
+	BP            *BillingPeriod
+	Categories    []string
+	BudgetPots    []budgetPotView
+	Today         string
+	BudgetPotForm budgetPotForm
 }
 
 func categories(bp *BillingPeriod) []string {

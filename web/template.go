@@ -77,8 +77,9 @@ func NewTemplater(templateFS, assetsFS fs.FS, dir string) *Templater {
 		templateFS: templateFS,
 		assetsFS:   assetsFS,
 		funcs: template.FuncMap{
-			"asset": asset(assetsFS),
-			"isURL": isURL,
+			"asset":         asset(assetsFS),
+			"isURL":         isURL,
+			"formFieldsFor": formFieldsFor,
 		},
 	}
 }

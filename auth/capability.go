@@ -261,7 +261,7 @@ func Set(ctx context.Context, tx storage.ReadTx,
 	if capability.UserID != nil {
 		u, err := storage.Load[*User](tx, userBucket, capability.UserID[:])
 		if err != nil {
-			return ctx, fmt.Errorf("set capability context: capability= %q err=%w",
+			return ctx, fmt.Errorf("set capability context: capability=%q err=%w",
 				capability.Hash, err)
 		}
 		user = u

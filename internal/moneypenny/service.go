@@ -12,6 +12,7 @@ import (
 	"github.com/eldelto/core/internal/collections"
 	"github.com/eldelto/core/storage"
 	"github.com/eldelto/core/validate"
+	"github.com/eldelto/core/web"
 	"github.com/google/uuid"
 )
 
@@ -21,6 +22,10 @@ const (
 )
 
 var year = time.Hour * 24 * 365
+
+func init() {
+	web.RegisterType[EuroCent](`<input id="{{.ID}}" name="{{.ID}}" type="number" value="{{.Value}}" />`)
+}
 
 type EuroCent int64
 

@@ -92,9 +92,10 @@ func updateUser(service *Service) web.Handler {
 		userID := storage.UserID(id)
 
 		user := User{ID: userID}
-		if err := web.ParseFromForm(r, &user); err != nil {
-			return err
-		}
+		// TODO:
+		// if err := web.ParseFromForm(r, &user); err != nil {
+		// 	return err
+		// }
 
 		err = service.store.Write(func(tx storage.WriteTx) error {
 			return UpdateUser(r.Context(), tx, user)

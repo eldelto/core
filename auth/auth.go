@@ -321,6 +321,7 @@ func redirectToLogin(w http.ResponseWriter, r *http.Request, path string) {
 }
 
 func (s *Service) fromCookie(r *http.Request) (CapabilityID, *Capability, error) {
+	// TODO: Move the cache so we return the full Capability for the session ID?
 	cookie, err := r.Cookie(sessionCookieName)
 	if err != nil {
 		return CapabilityID{}, nil, fmt.Errorf("no session cookie found: resource=%q, err=%w",
