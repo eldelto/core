@@ -46,14 +46,6 @@
 <h4>New budget pot</h4>
 
 <form data-on:submit="@post('{{.BP.ID}}/budgetPot', {contentType: 'form'})">
-  <label for="categoryName">Category</label>
-  <input type="text" id="categoryName" name="categoryName" required />
-  <label for="amount">Budget</label>
-  <input type="number" id="amount" name="amount" required />
-  <button>Create</button>
-</form>
-
-<form data-on:submit="@post('{{.BP.ID}}/budgetPot', {contentType: 'form'})">
   {{formFieldsFor .BudgetPotForm}}
   <button>Create</button>
 </form>
@@ -82,6 +74,12 @@
   
   <button>Create</button>
 </form>
+
+<form data-on:submit="@post('{{.BP.ID}}/transfer', {contentType: 'form'})">
+  {{formFieldsFor .TransferForm}}
+  <button>Create</button>
+</form>
+
 
 <table>
   <thead>

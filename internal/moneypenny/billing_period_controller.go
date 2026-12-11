@@ -73,12 +73,20 @@ type budgetPotForm struct {
 	Amount       EuroCent
 }
 
+type transferForm struct {
+	CategoryName web.FormSelect
+	Amount       EuroCent
+	Description  string
+	Date         web.Date
+}
+
 type billingPeriodData struct {
 	BP            *BillingPeriod
 	Categories    []string
 	BudgetPots    []budgetPotView
 	Today         string
 	BudgetPotForm budgetPotForm
+	TransferForm  transferForm
 }
 
 func categories(bp *BillingPeriod) []string {
@@ -245,11 +253,6 @@ func currentBillingPeriodHandler(store *storage.Storage) web.Handler {
 	}
 }
 
-type createBudgetCategoryForm struct {
-	CategoryName string
-	Amount       EuroCent
-}
-
 func createBudgetPotHandler(store *storage.Storage) web.Handler {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		userID, err := web.UserIDFromURLParam(r)
@@ -262,10 +265,9 @@ func createBudgetPotHandler(store *storage.Storage) web.Handler {
 			return err
 		}
 
-		// TODO: Auto-parse form
-		form := createBudgetCategoryForm{
-			CategoryName: r.PostFormValue("categoryName"),
-			Amount:       EuroCent(form.Int(r, "amount")),
+		var form budgetPotForm
+		if err := web.ParseForm(r, &form); err != nil {
+			return err
 		}
 
 		return store.Write(func(tx storage.WriteTx) error {

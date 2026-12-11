@@ -4,23 +4,43 @@ import (
 	"bytes"
 	"fmt"
 	"html/template"
+	"net/http"
 	"reflect"
+	"strconv"
 	"strings"
+	"time"
 )
 
 type FormSelect struct {
-	Val     string
+	Value   string
 	Options []string
 }
 
-var typeMap = map[reflect.Type]string{
-	reflect.TypeFor[int]():    `<input id="{{.ID}}" name="{{.ID}}" type="number" value="{{.Value}}" />`,
-	reflect.TypeFor[int64]():  `<input id="{{.ID}}" name="{{.ID}}" type="number" value="{{.Value}}" />`,
-	reflect.TypeFor[string](): `<input id="{{.ID}}" name="{{.ID}}" type="text" value="{{.Value}}" />`,
+type Date time.Time
+
+var typeMap = map[reflect.Type]func(data any) string{}
+
+func RegisterTypeFunc[T any](f func(data T) string) {
+	typeMap[reflect.TypeFor[T]()] = func(d any) string {
+		data := d.(T)
+		return f(data)
+	}
 }
 
 func RegisterType[T any](templ string) {
-	typeMap[reflect.TypeFor[T]()] = templ
+	RegisterTypeFunc[T](func(data T) string {
+		return templ
+	})
+}
+
+func init() {
+	RegisterType[int](`<input id="{{.ID}}" name="{{.ID}}" type="number" value="{{.Value}}" />`)
+	RegisterType[int64](`<input id="{{.ID}}" name="{{.ID}}" type="number" value="{{.Value}}" />`)
+	RegisterType[string](`<input id="{{.ID}}" name="{{.ID}}" type="text" value="{{.Value}}" />`)
+	RegisterType[Date](`<input id="{{.ID}}" name="{{.ID}}" type="date" value="{{.Value}}" />`)
+	RegisterType[time.Time](`<input id="{{.ID}}" name="{{.ID}}" type="datetime-local" value="{{.Value}}" />`)
+	// TODO:
+	RegisterType[FormSelect](`<input id="{{.ID}}" name="{{.ID}}" type="datetime-local" value="{{.Value}}" />`)
 }
 
 type fieldID string
@@ -46,7 +66,7 @@ func formFieldsFor(data any) template.HTML {
 	for f, fVal := range val.Fields() {
 		id := tName + "." + f.Name
 
-		templ, ok := typeMap[f.Type]
+		templFunc, ok := typeMap[f.Type]
 		if !ok {
 			err := fmt.Errorf("automatic form generation is only supported for registered types: field=%q type=%q", id, f.Type.Name())
 			panic(err)
@@ -56,7 +76,7 @@ func formFieldsFor(data any) template.HTML {
 		b.WriteString("\n")
 		b.WriteString(`<label for="{{.ID}}">{{.ID}}</label>`)
 		b.WriteString("\n")
-		b.WriteString(templ)
+		b.WriteString(templFunc(fVal.Interface()))
 		b.WriteString("\n")
 		b.WriteString("{{end}}\n")
 
@@ -79,4 +99,59 @@ func formFieldsFor(data any) template.HTML {
 	}
 
 	return template.HTML(buf.String())
+}
+
+func ParseForm(r *http.Request, target any) error {
+	if target == nil {
+		panic("parse form: target cannot be nil")
+	}
+
+	val := reflect.ValueOf(target)
+	typ := val.Type()
+	if typ.Kind() != reflect.Pointer {
+		err := fmt.Errorf("form parsing target must be a pointer: target=%T",
+			target)
+		panic(err)
+	}
+
+	targetType := typ.Elem()
+	if targetType.Kind() != reflect.Struct {
+		err := fmt.Errorf("form parsing target must be a struct pointer: target=%T",
+			target)
+		panic(err)
+	}
+
+	if err := r.ParseForm(); err != nil {
+		return fmt.Errorf("form parsing: err=%w", err)
+	}
+
+	formData := r.PostForm
+	tName := targetType.Name()
+	targetVal := val.Elem()
+
+	fmt.Println(formData)
+
+	for f, fVal := range targetVal.Fields() {
+		id := tName + "." + f.Name
+		fmt.Println(id)
+		rawVal := formData[id][0]
+
+		switch fVal.Kind() {
+		case reflect.String:
+			fVal.SetString(rawVal)
+		case reflect.Int | reflect.Int64:
+			v, err := strconv.ParseInt(rawVal, 10, 64)
+			if err != nil {
+				return fmt.Errorf("form parsing failed: field=%q, value=%q",
+					id, rawVal)
+			}
+			fVal.SetInt(v)
+		default:
+			fmt.Println(fVal.Kind())
+			err := fmt.Errorf("form parsing is not supported for this type: field=%q", id)
+			panic(err)
+		}
+	}
+
+	return nil
 }
