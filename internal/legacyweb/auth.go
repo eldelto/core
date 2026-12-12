@@ -249,6 +249,11 @@ func (a *Authenticator) createToken() Handler {
 				rawEmail, err)
 		}
 
+		// Only allow already registered users.
+		if _, err := a.repo.ResolveUserID(*email); err != nil {
+			return err
+		}
+
 		id, err := a.GenerateToken(6)
 		if err != nil {
 			return err
@@ -368,12 +373,13 @@ func (r *InMemoryAuthRepository) FindToken(id TokenID) (Token, error) {
 func (r *InMemoryAuthRepository) ResolveUserID(email mail.Address) (UserID, error) {
 	userID, ok := r.emailMap[email]
 	if !ok {
-		rawUserID, err := uuid.NewRandom()
-		if err != nil {
-			return UserID{}, fmt.Errorf("failed to generate new user ID: %w", err)
-		}
-		userID = UserID{rawUserID}
-		r.emailMap[email] = userID
+		return userID, fmt.Errorf("registration is disabled to counter spam")
+		// rawUserID, err := uuid.NewRandom()
+		// if err != nil {
+		// 	return UserID{}, fmt.Errorf("failed to generate new user ID: %w", err)
+		// }
+		// userID = UserID{rawUserID}
+		// r.emailMap[email] = userID
 	}
 
 	return userID, nil
@@ -439,15 +445,16 @@ func (r *BBoltAuthRepository) ResolveUserID(email mail.Address) (UserID, error) 
 	userID, err := boltutil.Find[UserID](r.db, emailMappingBucket, email.String())
 	switch {
 	case errors.Is(err, &errs.ErrNotFound{}):
-		rawUserID, err := uuid.NewRandom()
-		if err != nil {
-			return UserID{}, fmt.Errorf("failed to generate new user ID: %w", err)
-		}
-		userID = UserID{rawUserID}
+		return userID, fmt.Errorf("registration is disabled to counter spam")
+		// rawUserID, err := uuid.NewRandom()
+		// if err != nil {
+		// 	return UserID{}, fmt.Errorf("failed to generate new user ID: %w", err)
+		// }
+		// userID = UserID{rawUserID}
 
-		if err := boltutil.Store(r.db, emailMappingBucket, email.String(), userID); err != nil {
-			return UserID{}, fmt.Errorf("failed to store new user ID: %w", err)
-		}
+		// if err := boltutil.Store(r.db, emailMappingBucket, email.String(), userID); err != nil {
+		// 	return UserID{}, fmt.Errorf("failed to store new user ID: %w", err)
+		// }
 	case err != nil:
 		return UserID{}, fmt.Errorf("failed to map E-mail to user ID: %w", err)
 	}
