@@ -11,7 +11,6 @@ import (
 	"github.com/eldelto/core/storage"
 	"github.com/eldelto/core/validate"
 	"github.com/eldelto/core/web"
-	"github.com/eldelto/core/web/form"
 	"github.com/go-chi/chi/v5"
 	"github.com/starfederation/datastar-go/datastar"
 )
@@ -82,7 +81,6 @@ type transferForm struct {
 
 type billingPeriodData struct {
 	BP            *BillingPeriod
-	Categories    []string
 	BudgetPots    []budgetPotView
 	Today         string
 	BudgetPotForm budgetPotForm
@@ -144,12 +142,15 @@ func getBillingPeriodHandler(store *storage.Storage) web.Handler {
 			return err
 		}
 
+		now := time.Now()
+
 		data := billingPeriodData{
 			BP:         bp,
-			Categories: categories(bp),
 			BudgetPots: makeBudgetPotView(bp),
-			Today:      time.Now().Format(time.DateOnly),
+			Today:      now.Format(time.DateOnly),
 		}
+		data.TransferForm.CategoryName.Options = categories(bp)
+		data.TransferForm.Date = web.Date(now)
 
 		return billingPeriodTemplate.Execute(w, data)
 	}
@@ -191,12 +192,15 @@ func getBillingPeriodSSEHandler(store *storage.Storage) web.Handler {
 			return err
 		}
 
+		now := time.Now()
+
 		data := billingPeriodData{
 			BP:         bp,
-			Categories: categories(bp),
 			BudgetPots: makeBudgetPotView(bp),
-			Today:      time.Now().Format(time.DateOnly),
+			Today:      now.Format(time.DateOnly),
 		}
+		data.TransferForm.CategoryName.Options = categories(bp)
+		data.TransferForm.Date = web.Date(now)
 
 		sse := datastar.NewSSE(w, r)
 
@@ -209,8 +213,8 @@ func getBillingPeriodSSEHandler(store *storage.Storage) web.Handler {
 		return storage.OnChange[*BillingPeriod](r.Context(), bp,
 			func(state, bp *BillingPeriod) (*BillingPeriod, error) {
 				data.BP = bp
-				data.Categories = categories(bp)
 				data.BudgetPots = makeBudgetPotView(bp)
+				data.TransferForm.CategoryName.Options = categories(bp)
 
 				buf := bytes.Buffer{}
 				if err := billingPeriodTemplate.Execute(&buf, data); err != nil {
@@ -315,13 +319,6 @@ func deleteBudgetPotHandler(store *storage.Storage) web.Handler {
 	}
 }
 
-type createTransferForm struct {
-	CategoryName string
-	Amount       EuroCent
-	Description  string
-	Date         time.Time
-}
-
 func createTransferHandler(store *storage.Storage) web.Handler {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		userID, err := web.UserIDFromURLParam(r)
@@ -334,13 +331,10 @@ func createTransferHandler(store *storage.Storage) web.Handler {
 			return err
 		}
 
-		// TODO: Auto-parse form
-		// - Disable form during sending
-		form := createTransferForm{
-			CategoryName: r.PostFormValue("categoryName"),
-			Amount:       EuroCent(form.Int(r, "amount")),
-			Description:  r.PostFormValue("description"),
-			Date:         form.Date(r, "date"),
+		// TODO: Disable form during sending
+		var form transferForm
+		if err := web.ParseForm(r, &form); err != nil {
+			return err
 		}
 
 		return store.Write(func(tx storage.WriteTx) error {
@@ -349,8 +343,8 @@ func createTransferHandler(store *storage.Storage) web.Handler {
 				return err
 			}
 
-			if err := bp.AddTransfer(form.CategoryName, form.Amount, form.Description,
-				form.Date); err != nil {
+			if err := bp.AddTransfer(form.CategoryName.Value, form.Amount, form.Description,
+				time.Time(form.Date)); err != nil {
 				return err
 			}
 

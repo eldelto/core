@@ -11,12 +11,41 @@ import (
 	"time"
 )
 
+type FormField interface {
+	Parse(val string) error
+}
+
 type FormSelect struct {
 	Value   string
 	Options []string
 }
 
+// TODO: Requiring a non-pointer receiver for the template is kinda
+// weird. Maybe we can improve this.
+func (fs FormSelect) String() string {
+	return fs.Value
+}
+
+func (fs *FormSelect) Parse(val string) error {
+	fs.Value = val
+	return nil
+}
+
 type Date time.Time
+
+func (d Date) String() string {
+	return time.Time(d).Format(time.DateOnly)
+}
+
+func (d *Date) Parse(val string) error {
+	t, err := time.Parse(time.DateOnly, val)
+	if err != nil {
+		return err
+	}
+
+	*d = Date(t)
+	return nil
+}
 
 var typeMap = map[reflect.Type]func(data any) string{}
 
@@ -39,8 +68,13 @@ func init() {
 	RegisterType[string](`<input id="{{.ID}}" name="{{.ID}}" type="text" value="{{.Value}}" />`)
 	RegisterType[Date](`<input id="{{.ID}}" name="{{.ID}}" type="date" value="{{.Value}}" />`)
 	RegisterType[time.Time](`<input id="{{.ID}}" name="{{.ID}}" type="datetime-local" value="{{.Value}}" />`)
-	// TODO:
-	RegisterType[FormSelect](`<input id="{{.ID}}" name="{{.ID}}" type="datetime-local" value="{{.Value}}" />`)
+	RegisterType[FormSelect](
+		`<select id="{{.ID}}" name="{{.ID}}">
+{{.Value}}
+  {{range .Value.Options}}
+  <option value="{{.}}">{{.}}</option>
+  {{end}}
+</select>`)
 }
 
 type fieldID string
@@ -82,7 +116,7 @@ func formFieldsFor(data any) template.HTML {
 
 		fields[f.Name] = formField{
 			ID:    fieldID(id),
-			Value: fVal,
+			Value: fVal.Interface(),
 		}
 	}
 
@@ -128,8 +162,7 @@ func ParseForm(r *http.Request, target any) error {
 	formData := r.PostForm
 	tName := targetType.Name()
 	targetVal := val.Elem()
-
-	fmt.Println(formData)
+	formFieldType := reflect.TypeFor[FormField]()
 
 	for f, fVal := range targetVal.Fields() {
 		id := tName + "." + f.Name
@@ -146,6 +179,18 @@ func ParseForm(r *http.Request, target any) error {
 					id, rawVal)
 			}
 			fVal.SetInt(v)
+		case reflect.Struct:
+			fVal := fVal.Addr()
+			if !fVal.Type().Implements(formFieldType) {
+				err := fmt.Errorf("form parsing is only supported for structs implementing the FormField interface: field=%q", id)
+				panic(err)
+			}
+
+			ff := fVal.Interface().(FormField)
+			if err := ff.Parse(rawVal); err != nil {
+				return fmt.Errorf("form parsing failed: field=%q, value=%q",
+					id, rawVal)
+			}
 		default:
 			fmt.Println(fVal.Kind())
 			err := fmt.Errorf("form parsing is not supported for this type: field=%q", id)
