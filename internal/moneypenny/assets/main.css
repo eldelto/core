@@ -1,0 +1,25 @@
+body {
+    background-color: #7d46a5;
+}
+
+.budgetPot {
+    background-color:#d0b0e7;
+    border-radius: 20px;
+    padding: 1em 2em;
+    margin-bottom: 1em;
+
+    h2 {
+        margin: 0;
+        margin-bottom:0.5em;
+    }
+
+    label {
+        display: block;
+        margin-top: 0.5em;
+    }
+
+    progress {
+        width: 100%;
+    }
+}
+

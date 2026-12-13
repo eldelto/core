@@ -1,0 +1,14 @@
+{{define "content"}}
+
+{{range .BudgetPots}}
+<div class="budgetPot">
+  <h2>{{.CategoryName}}</h2>
+  <progress value="{{.Spent}}" max="{{.Budget}}"></progress>
+  <label>{{.Spent}}/{{.Budget}}</label>
+</div>
+{{end}}
+
+{{end}}
+
+
+

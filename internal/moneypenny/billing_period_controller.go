@@ -18,6 +18,7 @@ import (
 var (
 	billingPeriodTemplate  = templater.GetP("billingPeriod.html")
 	billingPeriodsTemplate = templater.GetP("billingPeriods.html")
+	budgetPotsTemplate     = templater.GetP("budgetPots.html")
 )
 
 func NewBillingPeriodController(store *storage.Storage) chi.Router {
@@ -27,6 +28,10 @@ func NewBillingPeriodController(store *storage.Storage) chi.Router {
 	r.Get("/{billingPeriodID}/sse", errorHandlers.Handle(getBillingPeriodSSEHandler(store)))
 	r.Get("/current", errorHandlers.Handle(currentBillingPeriodHandler(store)))
 
+	r.Get("/{billingPeriodID}/budgetPot",
+		errorHandlers.Handle(listBudgetPotsHandler(store)))
+	r.Get("/{billingPeriodID}/budgetPot/sse",
+		errorHandlers.Handle(listBudgetPotsSSEHandler(store)))
 	r.Post("/{billingPeriodID}/budgetPot",
 		errorHandlers.Handle(createBudgetPotHandler(store)))
 	// r.Put("/{periodID}/budgetPot/{budgetPotID}",
@@ -254,6 +259,76 @@ func currentBillingPeriodHandler(store *storage.Storage) web.Handler {
 
 		http.Redirect(w, r, bp.ID.String(), http.StatusSeeOther)
 		return nil
+	}
+}
+
+func listBudgetPotsHandler(store *storage.Storage) web.Handler {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		userID, err := web.UserIDFromURLParam(r)
+		if err != nil {
+			return err
+		}
+
+		id, err := web.URLParamAsUUID(r, "billingPeriodID")
+		if err != nil {
+			return err
+		}
+
+		var bp *BillingPeriod
+		err = store.Read(func(tx storage.ReadTx) error {
+			bp, err = getBillingPeriod(r.Context(), tx, userID, BillingPeriodID(id))
+			return err
+		})
+		if err != nil {
+			return err
+		}
+
+		now := time.Now()
+
+		data := billingPeriodData{
+			BP:         bp,
+			BudgetPots: makeBudgetPotView(bp),
+			Today:      now.Format(time.DateOnly),
+		}
+		data.TransferForm.CategoryName.Options = categories(bp)
+		data.TransferForm.Date = web.Date(now)
+
+		return budgetPotsTemplate.Execute(w, data)
+	}
+}
+
+func listBudgetPotsSSEHandler(store *storage.Storage) web.Handler {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		userID, err := web.UserIDFromURLParam(r)
+		if err != nil {
+			return err
+		}
+
+		id, err := web.URLParamAsUUID(r, "billingPeriodID")
+		if err != nil {
+			return err
+		}
+
+		var bp *BillingPeriod
+		err = store.Read(func(tx storage.ReadTx) error {
+			bp, err = getBillingPeriod(r.Context(), tx, userID, BillingPeriodID(id))
+			return err
+		})
+		if err != nil {
+			return err
+		}
+
+		now := time.Now()
+
+		data := billingPeriodData{
+			BP:         bp,
+			BudgetPots: makeBudgetPotView(bp),
+			Today:      now.Format(time.DateOnly),
+		}
+		data.TransferForm.CategoryName.Options = categories(bp)
+		data.TransferForm.Date = web.Date(now)
+
+		return budgetPotsTemplate.Execute(w, data)
 	}
 }
 
