@@ -11,7 +11,7 @@ import (
 )
 
 var (
-	magicLinkTemplate    = templater.GetP("magic_link.html")
+	magicLinkTemplate    = templater.GetP("magicLink.html")
 	verificationTemplate = templater.GetP("verification.html")
 )
 

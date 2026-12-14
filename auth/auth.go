@@ -132,6 +132,7 @@ func findUserByEmail(ctx context.Context, tx storage.ReadTx,
 }
 
 func determineUserRole(tx storage.ReadTx) (Role, error) {
+	// TODO: This does not work as expected.
 	count, err := storage.Count(tx, userBucket)
 	if err != nil {
 		return 0, err
@@ -200,10 +201,12 @@ func createUserScopes(u *User) Scopes {
 	switch u.Role {
 	case RoleUser:
 		scopes.Add(PermissionOwner, "user", u.ID.String(), "*")
+		scopes.Add(PermissionOwner, "user", "me")
 
 	case RoleAdmin:
 		scopes.Add(PermissionOwner, "user", u.ID.String(), "*")
-		scopes.Add(PermissionWrite, "user")
+		scopes.Add(PermissionOwner, "user", "me")
+		scopes.Add(PermissionWrite, "admin", "user", "*")
 	}
 
 	return scopes
@@ -304,7 +307,7 @@ func (s *Service) logout(ctx context.Context, tx storage.WriteTx,
 func (s *Service) LoginRedirect(userID storage.UserID) string {
 	f := s.config.LoginRedirect
 	if f == nil {
-		return path.Join("/user", userID.String())
+		return path.Join("/user", "me")
 	}
 
 	return f(userID)

@@ -34,6 +34,17 @@ const (
 	RoleAdmin
 )
 
+func (r Role) String() string {
+	switch r {
+	case 0:
+		return "user"
+	case 1:
+		return "admin"
+	}
+
+	panic(fmt.Errorf("unknown user role: role=%d", r))
+}
+
 type Permission uint
 
 const (
@@ -305,7 +316,16 @@ func IssueCapability(tx storage.WriteTx, creator User, user *User, scopes Scopes
 }
 
 func (s *Service) findCapability(tx storage.ReadTx, hash CapabilityHash) (*Capability, error) {
-	return storage.Load[*Capability](tx, capabilityBucket, hash)
+	cap, err := storage.Load[*Capability](tx, capabilityBucket, hash)
+	if err != nil {
+		return nil, err
+	}
+
+	if !cap.Valid() {
+		return nil, storage.ErrNotFound
+	}
+
+	return cap, nil
 }
 
 type shortCodeCapability struct {

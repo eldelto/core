@@ -221,11 +221,9 @@ func (s *Storage) Read(f ReadTxFunc) error {
 func (s *Storage) Write(f WriteTxFunc) error {
 	return s.db.Update(func(btx *bbolt.Tx) error {
 		tx := writeTx{
-			readTx: readTx{
-				tx:      btx,
-				buckets: s.buckets,
-			},
-			events: map[string][]Storable{},
+			tx:      btx,
+			buckets: s.buckets,
+			events:  map[string][]Storable{},
 		}
 
 		btx.OnCommit(func() {

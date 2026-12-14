@@ -36,6 +36,16 @@ func ListUsers(ctx context.Context, tx storage.ReadTx) ([]*User, error) {
 	return users, nil
 }
 
+func Me(ctx context.Context, tx storage.ReadTx) (*User, error) {
+	cap, err := FromContext(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("get user: err=%w", err)
+	}
+
+	user, err := cap.RequireUser()
+	return &user, err
+}
+
 func GetUser(ctx context.Context, tx storage.ReadTx, id storage.UserID) (*User, error) {
 	cap, err := FromContext(ctx)
 	if err != nil {

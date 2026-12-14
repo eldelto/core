@@ -84,6 +84,7 @@ type formField struct {
 	Value any
 }
 
+// TODO: The form action should probably be an absolute path, otherwise weird things can happen.
 func formFieldsFor(data any) template.HTML {
 	val := reflect.ValueOf(data)
 	typ := val.Type()
