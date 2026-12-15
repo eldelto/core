@@ -28,8 +28,21 @@ func NewAuthController(service *Service) chi.Router {
 func showLogin(service *Service) web.Handler {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		_, cap, err := service.fromCookie(r)
-		if err == nil && cap.UserID != nil {
-			return redirectAfterLogin(service, w, r, *cap.UserID)
+		if err == nil {
+			// TODO: Should this rather be handled by a middlware that
+			// sets the capability context but not enforce it?
+			err = service.store.Read(func(tx storage.ReadTx) error {
+				ctx, err := Set(r.Context(), tx, cap)
+				if err != nil {
+					return err
+				}
+
+				r = r.Clone(ctx)
+				return nil
+			})
+			if err == nil && cap.UserID != nil {
+				return redirectAfterLogin(service, w, r, *cap.UserID)
+			}
 		}
 
 		return magicLinkTemplate.Execute(w, nil)
@@ -74,7 +87,7 @@ func (vf *verifyForm) Parse(r *http.Request) {
 
 func redirectAfterLogin(service *Service, w http.ResponseWriter, r *http.Request,
 	id storage.UserID) error {
-	http.Redirect(w, r, service.LoginRedirect(id), http.StatusSeeOther)
+	http.Redirect(w, r, service.LoginRedirect(r.Context()), http.StatusSeeOther)
 	return nil
 }
 

@@ -1,25 +1,11 @@
 {{define "content"}}
 
-<h1>Welcome {{.Email.Address}}!</h1>
+<h1>Edit {{.User.Email.Address}}!</h1>
 
-<p>Details of your profile:</p>
-
-<table>
-  <thead>
-	<tr>
-	  <th>ID</th>
-	  <th>Email</th>
-	  <th>Role</th>
-	</tr>
-  </thead>
-  
-  <tbody>
-	<tr>
-	  <td>{{.ID}}</td>
-	  <td>{{.Email.Address}}</td>
-	  <td>{{.Role}}</td>
-	</tr>
-  </tbody>
-</table>
+<form data-on:submit="@put('{{.User.ID}}', {contentType: 'form'})">
+  {{formFieldsFor .Form}}
+  <button>Save</button>
+  <a href=".">Cancel</a>
+</form>
 
 {{end}}

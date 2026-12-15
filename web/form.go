@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"net/mail"
 	"reflect"
 	"strconv"
 	"strings"
 	"time"
 )
 
+// TODO: Interface vs. registering Parse/String functions for type?
 type FormField interface {
 	Parse(val string) error
 }
@@ -47,6 +49,22 @@ func (d *Date) Parse(val string) error {
 	return nil
 }
 
+type Email mail.Address
+
+func (em Email) String() string {
+	return em.Address
+}
+
+func (em *Email) Parse(val string) error {
+	m, err := mail.ParseAddress(val)
+	if err != nil {
+		return err
+	}
+
+	*em = Email(*m)
+	return nil
+}
+
 var typeMap = map[reflect.Type]func(data any) string{}
 
 func RegisterTypeFunc[T any](f func(data T) string) {
@@ -70,11 +88,12 @@ func init() {
 	RegisterType[time.Time](`<input id="{{.ID}}" name="{{.ID}}" type="datetime-local" value="{{.Value}}" />`)
 	RegisterType[FormSelect](
 		`<select id="{{.ID}}" name="{{.ID}}">
-{{.Value}}
+  {{$value := .Value.Value}}
   {{range .Value.Options}}
-  <option value="{{.}}">{{.}}</option>
+  <option value="{{.}}" {{if eq . $value}}selected{{end}}>{{.}}</option>
   {{end}}
 </select>`)
+	RegisterType[Email](`<input id="{{.ID}}" name="{{.ID}}" type="email" value="{{.Value}}" />`)
 }
 
 type fieldID string

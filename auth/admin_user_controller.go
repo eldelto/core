@@ -2,6 +2,7 @@ package auth
 
 import (
 	"net/http"
+	"net/mail"
 
 	"github.com/eldelto/core/storage"
 	"github.com/eldelto/core/web"
@@ -10,15 +11,17 @@ import (
 
 var (
 	adminUsersTemplate = templater.GetP("adminUsers.html")
-	// adminUserTemplate  = templater.GetP("adminUser.html")
+	adminUserTemplate  = templater.GetP("adminUser.html")
 )
 
 func NewAdminUserController(service *Service) chi.Router {
 	r := chi.NewRouter()
-	r.Get("/", errorHandlers.Handle(adminListUsersHandler(service)))
-	r.Get("/{id}", errorHandlers.Handle(adminGetUserHandler(service)))
-	r.Put("/{id}", errorHandlers.Handle(adminUpdateUserHandler(service)))
-	r.Delete("/{id}", errorHandlers.Handle(adminDeleteUserHandler(service)))
+	r.Route("/admin/user", func(r chi.Router) {
+		r.Get("/", errorHandlers.Handle(adminListUsersHandler(service)))
+		r.Get("/{id}", errorHandlers.Handle(adminGetUserHandler(service)))
+		r.Put("/{id}", errorHandlers.Handle(adminUpdateUserHandler(service)))
+		r.Delete("/{id}", errorHandlers.Handle(adminDeleteUserHandler(service)))
+	})
 
 	return r
 }
@@ -39,6 +42,16 @@ func adminListUsersHandler(service *Service) web.Handler {
 	}
 }
 
+type userForm struct {
+	Email web.Email
+	Role  web.FormSelect
+}
+
+type updateUserData struct {
+	User *User
+	Form userForm
+}
+
 func adminGetUserHandler(service *Service) web.Handler {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		userID, err := web.URLParamAsUUID(r, "id")
@@ -55,7 +68,23 @@ func adminGetUserHandler(service *Service) web.Handler {
 			return err
 		}
 
-		return userTemplate.Execute(w, user)
+		form := userForm{
+			Email: web.Email(user.Email),
+			Role: web.FormSelect{
+				Value: user.Role.String(),
+				Options: []string{
+					RoleUser.String(),
+					RoleAdmin.String(),
+				},
+			},
+		}
+
+		data := updateUserData{
+			User: user,
+			Form: form,
+		}
+
+		return adminUserTemplate.Execute(w, data)
 	}
 }
 
@@ -67,21 +96,21 @@ func adminUpdateUserHandler(service *Service) web.Handler {
 		}
 		userID := storage.UserID(id)
 
-		user := User{ID: userID}
-		// TODO:
-		// if err := web.ParseFromForm(r, &user); err != nil {
-		// 	return err
-		// }
-
-		err = service.store.Write(func(tx storage.WriteTx) error {
-			return UpdateUser(r.Context(), tx, user)
-		})
-		if err != nil {
+		var form userForm
+		if err := web.ParseForm(r, &form); err != nil {
 			return err
 		}
 
-		http.Redirect(w, r, "user/"+userID.String(), http.StatusSeeOther)
-		return nil
+		return service.store.Write(func(tx storage.WriteTx) error {
+			user, err := GetUser(r.Context(), tx, userID)
+			if err != nil {
+				return err
+			}
+			user.Email = mail.Address(form.Email)
+			user.Role = ParseRole(form.Role.Value)
+
+			return UpdateUser(r.Context(), tx, *user)
+		})
 	}
 }
 

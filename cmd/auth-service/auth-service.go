@@ -63,6 +63,21 @@ func main() {
 		Host:          host,
 		DefaultSender: defaultSender,
 		LoginPath:     "/auth/login",
+		LoginRedirect: func(cap auth.CapabilityCtx) *url.URL {
+			if cap.User.Role == auth.RoleAdmin {
+				u, err := url.Parse("/admin/user")
+				if err != nil {
+					panic(err)
+				}
+				return u
+			}
+
+			u, err := url.Parse("/user/me")
+			if err != nil {
+				panic(err)
+			}
+			return u
+		},
 	}
 	authService := auth.NewService(config, store, mailer, auth.MagicLinkTemplate)
 
@@ -76,6 +91,7 @@ func main() {
 
 	r.Mount("/auth", auth.NewAuthController(authService))
 	r.With(authService.Middleware()).Mount("/user", auth.NewUserController(authService))
+	r.With(authService.Middleware()).Mount("/", auth.NewAdminUserController(authService))
 
 	http.Handle("/", r)
 

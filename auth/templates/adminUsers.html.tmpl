@@ -13,10 +13,10 @@
   <tbody>
 	{{range . }}
 	<tr>
-	  <td><a href="user/{{.ID}}">{{.ID}}</a></td>
+	  <td><a href="/admin/user/{{.ID}}">{{.ID}}</a></td>
 	  <td>{{.Email.Address}}</td>
 	  <td>{{.Role}}</td>
-	  <td><a href="user/{{.ID}}/edit">Edit</a></td>
+	  <td>Delete</td>
 	</tr>
 	{{end}}
   </tbody>

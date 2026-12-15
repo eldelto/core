@@ -208,7 +208,7 @@ func TestLogin(t *testing.T) {
 
 		// Find user with E-mail
 		scopes := Scopes{}
-		scopes.Add(PermissionRead, "/user", "*")
+		scopes.Add(PermissionRead, "/admin/user")
 		ctx = fakeCapability(context.Background(), scopes)
 
 		var users []*User
@@ -227,8 +227,10 @@ func TestLogin(t *testing.T) {
 		AssertEquals(t, serviceUser.ID, cap.CreatedByID, "creator IDs match")
 
 		scopes = Scopes{}
-		scopes.Add(PermissionOwner, "/user", user.ID.String(), "*")
-		scopes.Add(PermissionWrite, "/user")
+		scopes.Add(PermissionOwner, "user", user.ID.String(), "*")
+		scopes.Add(PermissionOwner, "user", "me")
+		scopes.Add(PermissionWrite, "admin", "user")
+		scopes.Add(PermissionWrite, "admin", "user", "*")
 		AssertEquals(t, scopes, cap.Scopes, "scopes match")
 		AssertEquals(t, true, cap.Valid(), "capability is valid")
 

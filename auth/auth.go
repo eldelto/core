@@ -34,7 +34,7 @@ type Config struct {
 	Host          *url.URL
 	DefaultSender *mail.Address
 	LoginPath     string
-	LoginRedirect func(userID storage.UserID) string
+	LoginRedirect func(cap CapabilityCtx) *url.URL
 }
 
 type Service struct {
@@ -206,6 +206,7 @@ func createUserScopes(u *User) Scopes {
 	case RoleAdmin:
 		scopes.Add(PermissionOwner, "user", u.ID.String(), "*")
 		scopes.Add(PermissionOwner, "user", "me")
+		scopes.Add(PermissionWrite, "admin", "user")
 		scopes.Add(PermissionWrite, "admin", "user", "*")
 	}
 
@@ -304,13 +305,18 @@ func (s *Service) logout(ctx context.Context, tx storage.WriteTx,
 	return revokeAllUserCapabilities(tx, user)
 }
 
-func (s *Service) LoginRedirect(userID storage.UserID) string {
+func (s *Service) LoginRedirect(ctx context.Context) string {
+	cap, err := FromContext(ctx)
+	if err != nil {
+		return s.config.LoginPath
+	}
+
 	f := s.config.LoginRedirect
 	if f == nil {
 		return path.Join("/user", "me")
 	}
 
-	return f(userID)
+	return f(cap).String()
 }
 
 func (s *Service) setCapabilityCookie(w http.ResponseWriter, capID CapabilityID,

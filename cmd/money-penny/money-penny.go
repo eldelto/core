@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
-	"path"
 	"syscall"
 
 	"strconv"
@@ -66,8 +65,12 @@ func main() {
 		Host:          host,
 		DefaultSender: defaultSender,
 		LoginPath:     "/auth/login",
-		LoginRedirect: func(userID storage.UserID) string {
-			return path.Join("/user", userID.String(), "billingPeriod", "current")
+		LoginRedirect: func(cap auth.CapabilityCtx) *url.URL {
+			u, err := url.Parse("/user" + cap.User.ID.String() + "/billingPeriod/current")
+			if err != nil {
+				panic(err)
+			}
+			return u
 		},
 	}
 	authService := auth.NewService(config, store, mailer, auth.MagicLinkTemplate)

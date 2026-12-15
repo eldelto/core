@@ -45,6 +45,17 @@ func (r Role) String() string {
 	panic(fmt.Errorf("unknown user role: role=%d", r))
 }
 
+func ParseRole(s string) Role {
+	switch s {
+	case "user":
+		return 0
+	case "admin":
+		return 1
+	}
+
+	panic(fmt.Errorf("unknown user role: role=%q", s))
+}
+
 type Permission uint
 
 const (
