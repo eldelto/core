@@ -66,7 +66,7 @@ func main() {
 		DefaultSender: defaultSender,
 		LoginPath:     "/auth/login",
 		LoginRedirect: func(cap auth.CapabilityCtx) *url.URL {
-			u, err := url.Parse("/user" + cap.User.ID.String() + "/billingPeriod/current")
+			u, err := url.Parse("/user/" + cap.User.ID.String() + "/billingPeriod/current")
 			if err != nil {
 				panic(err)
 			}

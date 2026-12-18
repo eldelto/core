@@ -1,10 +1,14 @@
 {{define "content"}}
 
+<div data-init="@get('budgetPot/sse')" style="display:none;"></div>
+
 {{range .BudgetPots}}
 <div class="budgetPot">
-  <h2>{{.CategoryName}}</h2>
+  <div>
+	<h2>{{.CategoryName}}</h2>
+	<label>{{.Spent}}/{{.Budget}}</label>
+  </div>
   <progress value="{{.Spent}}" max="{{.Budget}}"></progress>
-  <label>{{.Spent}}/{{.Budget}}</label>
 </div>
 {{end}}
 

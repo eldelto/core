@@ -328,7 +328,23 @@ func listBudgetPotsSSEHandler(store *storage.Storage) web.Handler {
 		data.TransferForm.CategoryName.Options = categories(bp)
 		data.TransferForm.Date = web.Date(now)
 
-		return budgetPotsTemplate.Execute(w, data)
+		sse := datastar.NewSSE(w, r)
+
+		return storage.OnChange[*BillingPeriod](r.Context(), bp,
+			func(state, bp *BillingPeriod) (*BillingPeriod, error) {
+				data.BP = bp
+				data.BudgetPots = makeBudgetPotView(bp)
+				data.TransferForm.CategoryName.Options = categories(bp)
+				data.TransferForm.Date = web.Date(now)
+
+				buf := bytes.Buffer{}
+				if err := budgetPotsTemplate.Execute(&buf, data); err != nil {
+					return state, err
+				}
+
+				sse.PatchElements(buf.String())
+				return bp, err
+			})
 	}
 }
 

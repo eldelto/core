@@ -1,5 +1,170 @@
+@font-face {
+	font-family: "Prompt";
+	src: url("/assets/Prompt/Prompt-Thin.ttf?h=1") format("truetype");
+	font-weight: 100;
+	font-style: normal;
+	font-display: swap;
+}
+@font-face {
+	font-family: "Prompt";
+	src: url("/assets/Prompt/Prompt-ExtraLight.ttf?h=1") format("truetype");
+	font-weight: 200;
+	font-style: normal;
+	font-display: swap;
+}
+@font-face {
+	font-family: "Prompt";
+	src: url("/assets/Prompt/Prompt-Light.ttf?h=1") format("truetype");
+	font-weight: 300;
+	font-style: normal;
+	font-display: swap;
+}
+@font-face {
+	font-family: "Prompt";
+	src: url("/assets/Prompt/Prompt-Regular.ttf?h=1") format("truetype");
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+}
+@font-face {
+	font-family: "Prompt";
+	src: url("/assets/Prompt/Prompt-Medium.ttf?h=1") format("truetype");
+	font-weight: 500;
+	font-style: normal;
+	font-display: swap;
+}
+@font-face {
+	font-family: "Prompt";
+	src: url("/assets/Prompt/Prompt-SemiBold.ttf?h=1") format("truetype");
+	font-weight: 600;
+	font-style: normal;
+	font-display: swap;
+}
+@font-face {
+	font-family: "Prompt";
+	src: url("/assets/Prompt/Prompt-Bold.ttf?h=1") format("truetype");
+	font-weight: 700;
+	font-style: normal;
+	font-display: swap;
+}
+@font-face {
+	font-family: "Prompt";
+	src: url("/assets/Prompt/Prompt-ExtraBold.ttf?h=1") format("truetype");
+	font-weight: 800;
+	font-style: normal;
+	font-display: swap;
+}
+@font-face {
+	font-family: "Prompt";
+	src: url("/assets/Prompt/Prompt-Black.ttf?h=1") format("truetype");
+	font-weight: 900;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: "Prompt";
+	src: url("/assets/Prompt/Prompt-ThinItalic.ttf?h=1") format("truetype");
+	font-weight: 100;
+	font-style: italic;
+	font-display: swap;
+}
+@font-face {
+	font-family: "Prompt";
+	src: url("/assets/Prompt/Prompt-ExtraLightItalic.ttf?h=1") format("truetype");
+	font-weight: 200;
+	font-style: italic;
+	font-display: swap;
+}
+@font-face {
+	font-family: "Prompt";
+	src: url("/assets/Prompt/Prompt-LightItalic.ttf?h=1") format("truetype");
+	font-weight: 300;
+	font-style: italic;
+	font-display: swap;
+}
+@font-face {
+	font-family: "Prompt";
+	src: url("/assets/Prompt/Prompt-Italic.ttf?h=1") format("truetype");
+	font-weight: 400;
+	font-style: italic;
+	font-display: swap;
+}
+@font-face {
+	font-family: "Prompt";
+	src: url("/assets/Prompt/Prompt-MediumItalic.ttf?h=1") format("truetype");
+	font-weight: 500;
+	font-style: italic;
+	font-display: swap;
+}
+@font-face {
+	font-family: "Prompt";
+	src: url("/assets/Prompt/Prompt-SemiBoldItalic.ttf?h=1") format("truetype");
+	font-weight: 600;
+	font-style: italic;
+	font-display: swap;
+}
+@font-face {
+	font-family: "Prompt";
+	src: url("/assets/Prompt/Prompt-BoldItalic.ttf?h=1") format("truetype");
+	font-weight: 700;
+	font-style: italic;
+	font-display: swap;
+}
+@font-face {
+	font-family: "Prompt";
+	src: url("/assets/Prompt/Prompt-ExtraBoldItalic.ttf?h=1") format("truetype");
+	font-weight: 800;
+	font-style: italic;
+	font-display: swap;
+}
+@font-face {
+	font-family: "Prompt";
+	src: url("/assets/Prompt/Prompt-BlackItalic.ttf?h=1") format("truetype");
+	font-weight: 900;
+	font-style: italic;
+	font-display: swap;
+}
+
+
+@font-face {
+	font-family: "Sour Gummy";
+	src: url("/assets/Sour_Gummy/SourGummy-VariableFont_wdth,wght.ttf?h=1") format("truetype");
+	font-weight: 100 900;
+	font-stretch: 75% 125%;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: "Sour Gummy";
+	src: url("/assets/Sour_Gummy/SourGummy-Italic-VariableFont_wdth,wght.ttf?h=1") format("truetype");
+	font-weight: 100 900;
+	font-stretch: 75% 125%;
+	font-style: italic;
+	font-display: swap;
+}
+
+
 body {
+	font-family: "Prompt", sans-serif;
     background-color: #7d46a5;
+}
+
+h1,h2,h3,h4 {
+	font-family: "Sour Gummy", sans-serif;
+}
+
+h1{
+	text-align: center;
+	font-size: 12vw;
+	margin-top: 0.3em;
+	margin-bottom: 0.3em;
+	
+	a{
+		color: papayawhip;
+		text-decoration: dotted;
+	}
 }
 
 .budgetPot {
@@ -7,19 +172,23 @@ body {
     border-radius: 20px;
     padding: 1em 2em;
     margin-bottom: 1em;
+	box-shadow: 3px 3px 3px rgba(0 0 0/.6);
 
     h2 {
         margin: 0;
-        margin-bottom:0.5em;
+		font-family: "Prompt";
+		font-weight: 400;
     }
 
-    label {
-        display: block;
-        margin-top: 0.5em;
+    div {
+		display: flex;
+		flex-direction: row;
+		justify-content: space-between;
+		align-items: flex-end;
     }
 
     progress {
         width: 100%;
+		accent-color: mediumpurple;
     }
 }
-
