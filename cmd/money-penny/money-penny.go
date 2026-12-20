@@ -73,7 +73,8 @@ func main() {
 			return u
 		},
 	}
-	authService := auth.NewService(config, store, mailer, auth.MagicLinkTemplate)
+	authService := auth.NewService(config, store, mailer,
+		auth.InviteTemplate, auth.MagicLinkTemplate)
 
 	moneypenny.Initialize(store)
 

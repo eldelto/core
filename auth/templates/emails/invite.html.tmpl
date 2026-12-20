@@ -1,0 +1,12 @@
+{{define "content"}}
+
+<h1>Auth-Service Invite</h1>
+
+<p>
+  {{.data.Sender.Email.Address}} invited you to join. Click the link below to
+  complete your signup.
+</p>
+
+<a href="{{.data.URL}}">{{.data.URL}}</a>
+
+{{end}}

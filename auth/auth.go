@@ -2,7 +2,6 @@ package auth
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"html/template"
 	"log"
@@ -24,6 +23,7 @@ const (
 )
 
 var (
+	// TODO: Move to capabilities?
 	serviceUserID = storage.UserID(uuid.Nil)
 	serviceUser   = User{ID: serviceUserID}
 
@@ -41,11 +41,14 @@ type Service struct {
 	config            Config
 	store             *storage.Storage
 	mailer            web.Mailer
+	inviteTemplate    *template.Template
 	magicLinkTemplate *template.Template
 }
 
 func NewService(config Config, store *storage.Storage,
-	mailer web.Mailer, magicLinkTemplate *template.Template) *Service {
+	mailer web.Mailer,
+	inviteTemplate *template.Template,
+	magicLinkTemplate *template.Template) *Service {
 	store.RegisterBucket(storage.Bucket{
 		Name:          userBucket,
 		Retention:     1 * year,
@@ -75,14 +78,27 @@ func NewService(config Config, store *storage.Storage,
 		config:            config,
 		store:             store,
 		mailer:            mailer,
+		inviteTemplate:    inviteTemplate,
 		magicLinkTemplate: magicLinkTemplate,
 	}
 }
 
 func (s *Service) sendMagicLink(ctx context.Context, tx storage.WriteTx, email mail.Address) error {
+	// Silently stop when we don't know the user.
 	scopes := Scopes{}
+	scopes.Add(PermissionRead, string(userEmailResource(email)))
+	err := AsServiceUser(scopes, func(ctx context.Context) error {
+		_, err := findUserByEmail(ctx, tx, email)
+		return err
+	})
+	if err != nil {
+		log.Printf("attempted signup for unknown user: email=%q err=%v",
+			email.Address, err)
+		return nil
+	}
+
+	scopes = Scopes{}
 	scopes.Add(PermissionWrite, "user", email.Address, "login")
-	scopes.Add(PermissionWrite, "user", email.Address, "signup")
 	scopes.Add(PermissionRead, "user", email.Address)
 
 	_, code, _, err := IssueShortLivedCapability(tx, serviceUser, nil, scopes)
@@ -106,8 +122,7 @@ func userEmailResource(email mail.Address, parts ...string) Resource {
 	return Resource(path)
 }
 
-func findUserByEmail(ctx context.Context, tx storage.ReadTx,
-	email mail.Address) (*User, error) {
+func findUserByEmail(ctx context.Context, tx storage.ReadTx, email mail.Address) (*User, error) {
 	cap, err := FromContext(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("find user by E-mail: err=%w", err)
@@ -117,18 +132,9 @@ func findUserByEmail(ctx context.Context, tx storage.ReadTx,
 		return nil, err
 	}
 
-	users, err := storage.ListAll[*User](tx, userBucket)
-	if err != nil {
-		return nil, err
-	}
-
-	// TODO: This is highly inefficient
-	for _, u := range users {
-		if u.Email.Address == email.Address {
-			return u, nil
-		}
-	}
-	return nil, fmt.Errorf("no matching user found: err=%w", storage.ErrNotFound)
+	return storage.LoadFunc[*User](tx, userBucket, func(u *User) bool {
+		return u.Email.Address == email.Address && !u.Deleted()
+	})
 }
 
 func determineUserRole(tx storage.ReadTx) (Role, error) {
@@ -153,8 +159,13 @@ func createUser(ctx context.Context, tx storage.WriteTx,
 		return nil, fmt.Errorf("create user: err=%w", err)
 	}
 
-	if err := cap.RequireWrite(userEmailResource(email, "signup")); err != nil {
+	if err := cap.RequireWrite("/admin/user"); err != nil {
 		return nil, err
+	}
+
+	user, err := findUserByEmail(ctx, tx, email)
+	if err == nil {
+		return user, nil
 	}
 
 	id, err := uuid.NewRandom()
@@ -167,7 +178,7 @@ func createUser(ctx context.Context, tx storage.WriteTx,
 		return nil, fmt.Errorf("create user ID: err=%w", err)
 	}
 
-	user := &User{
+	user = &User{
 		ID:    storage.UserID(id),
 		Email: email,
 		Role:  role,
@@ -175,22 +186,6 @@ func createUser(ctx context.Context, tx storage.WriteTx,
 
 	if err := storage.Store(tx, userBucket, user, user.ID); err != nil {
 		return nil, fmt.Errorf("create user: err=%w", err)
-	}
-
-	return user, nil
-}
-
-func findOrCreateUser(ctx context.Context, tx storage.WriteTx,
-	email mail.Address) (*User, error) {
-	user, err := findUserByEmail(ctx, tx, email)
-	if err != nil {
-		if errors.Is(err, storage.ErrNotFound) {
-			return createUser(ctx, tx, email)
-		}
-
-		if err != nil {
-			return nil, err
-		}
 	}
 
 	return user, nil
@@ -213,8 +208,52 @@ func createUserScopes(u *User) Scopes {
 	return scopes
 }
 
+type inviteData struct {
+	Sender *User
+	URL    *url.URL
+}
+
+func (s *Service) invite(ctx context.Context, tx storage.WriteTx, email mail.Address) error {
+	cap, err := FromContext(ctx)
+	if err != nil {
+		return fmt.Errorf("invite: err=%w", err)
+	}
+
+	if err := cap.RequireWrite("/admin/user"); err != nil {
+		return err
+	}
+
+	sender, err := cap.RequireUser()
+	if err != nil {
+		return fmt.Errorf("invite: err=%w", err)
+	}
+
+	if _, err := createUser(ctx, tx, email); err != nil {
+		return fmt.Errorf("invite: err=%w", err)
+	}
+
+	data := inviteData{
+		Sender: &sender,
+		URL:    s.config.Host.JoinPath(s.config.LoginPath),
+	}
+
+	return s.mailer.Send(*s.config.DefaultSender,
+		email, s.inviteTemplate, data)
+}
+
+// TODO: Move to user file?
+func (s *Service) ensureActive(ctx context.Context, tx storage.WriteTx, u *User) error {
+	if u.Status == StatusActive {
+		return nil
+	}
+
+	u.Status = StatusActive
+	return updateUser(ctx, tx, *u)
+}
+
 func (s *Service) login(ctx context.Context, tx storage.WriteTx,
 	email mail.Address, shortCode string) (CapabilityID, *Capability, error) {
+	// TODO: Revoke capability on first use
 	capability, err := findCapabilityByShortCode(tx, shortCode)
 	if err != nil {
 		return CapabilityID{}, nil, err
@@ -238,14 +277,21 @@ func (s *Service) login(ctx context.Context, tx storage.WriteTx,
 		return CapabilityID{}, nil, err
 	}
 
-	user, err := findOrCreateUser(ctx, tx, email)
+	user, err := findUserByEmail(ctx, tx, email)
 	if err != nil {
-		if err != nil {
-			return CapabilityID{}, nil, fmt.Errorf("login: err=%w", err)
-		}
+		return CapabilityID{}, nil, fmt.Errorf("login: err=%w", err)
 	}
 
-	scopes := createUserScopes(user)
+	scopes := Scopes{}
+	scopes.Add(PermissionWrite, string(adminUserResource(user.ID)))
+	err = AsServiceUser(scopes, func(ctx context.Context) error {
+		return s.ensureActive(ctx, tx, user)
+	})
+	if err != nil {
+		return CapabilityID{}, nil, fmt.Errorf("login: err=%w", err)
+	}
+
+	scopes = createUserScopes(user)
 	capabilityID, capability, err := IssueCapability(tx, serviceUser, user, scopes,
 		loginTokenValidity)
 	if err != nil {
@@ -347,7 +393,7 @@ func (s *Service) fromCookie(r *http.Request) (CapabilityID, *Capability, error)
 	hash := hash(capID)
 	var cap *Capability
 	err = s.store.Read(func(tx storage.ReadTx) error {
-		cap, err = s.findCapability(tx, hash)
+		cap, err = findCapability(tx, hash)
 		if err != nil {
 			return err
 		}

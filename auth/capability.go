@@ -65,6 +65,40 @@ const (
 	PermissionOwner
 )
 
+type Status uint
+
+const (
+	StatusPending = Status(iota)
+	StatusActive
+	StatusDeletionPending
+)
+
+func (r Status) String() string {
+	switch r {
+	case 0:
+		return "pending"
+	case 1:
+		return "active"
+	case 2:
+		return "deletion pending"
+	}
+
+	panic(fmt.Errorf("unknown user status: status=%d", r))
+}
+
+func ParseStatus(s string) Status {
+	switch s {
+	case "pending":
+		return 0
+	case "active":
+		return 1
+	case "deletion pending":
+		return 2
+	}
+
+	panic(fmt.Errorf("unknown user status: status=%q", s))
+}
+
 type contextKey string
 
 const (
@@ -81,9 +115,10 @@ var (
 )
 
 type User struct {
-	ID    storage.UserID
-	Email mail.Address
-	Role  Role
+	ID     storage.UserID
+	Email  mail.Address
+	Role   Role
+	Status Status
 }
 
 func (u *User) BucketKey() []byte {
@@ -94,6 +129,10 @@ func (u *User) Validate() error {
 	return errors.Join(
 		validate.NotEmpty("email", u.Email.Address),
 	)
+}
+
+func (u *User) Deleted() bool {
+	return u.Status == StatusDeletionPending
 }
 
 type Resource string
@@ -277,6 +316,17 @@ func generateCapability(creator User, user *User, scopes Scopes,
 	return id, capability, nil
 }
 
+func set(ctx context.Context, user *User,
+	capability *Capability) (context.Context, error) {
+
+	capCtx := CapabilityCtx{
+		Hash:   capability.Hash,
+		User:   user,
+		Scopes: capability.Scopes,
+	}
+	return context.WithValue(ctx, AuthCtxKey, capCtx), nil
+}
+
 func Set(ctx context.Context, tx storage.ReadTx,
 	capability *Capability) (context.Context, error) {
 	var user *User
@@ -289,12 +339,7 @@ func Set(ctx context.Context, tx storage.ReadTx,
 		user = u
 	}
 
-	capCtx := CapabilityCtx{
-		Hash:   capability.Hash,
-		User:   user,
-		Scopes: capability.Scopes,
-	}
-	return context.WithValue(ctx, AuthCtxKey, capCtx), nil
+	return set(ctx, user, capability)
 }
 
 func FromContext(ctx context.Context) (CapabilityCtx, error) {
@@ -326,7 +371,7 @@ func IssueCapability(tx storage.WriteTx, creator User, user *User, scopes Scopes
 	return id, &capability, nil
 }
 
-func (s *Service) findCapability(tx storage.ReadTx, hash CapabilityHash) (*Capability, error) {
+func findCapability(tx storage.ReadTx, hash CapabilityHash) (*Capability, error) {
 	cap, err := storage.Load[*Capability](tx, capabilityBucket, hash)
 	if err != nil {
 		return nil, err
@@ -410,4 +455,18 @@ func RevokeCapability(tx storage.WriteTx, cap *Capability, user User) error {
 	}
 
 	return nil
+}
+
+func AsServiceUser(scopes Scopes, f func(ctx context.Context) error) error {
+	cap := Capability{
+		UserID: &serviceUser.ID,
+		Scopes: scopes,
+	}
+
+	ctx, err := set(context.Background(), &serviceUser, &cap)
+	if err != nil {
+		return fmt.Errorf("as service user: err=%w", err)
+	}
+
+	return f(ctx)
 }

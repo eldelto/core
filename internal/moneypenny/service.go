@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,10 +25,42 @@ const (
 var year = time.Hour * 24 * 365
 
 func init() {
-	web.RegisterType[EuroCent](`<input id="{{.ID}}" name="{{.ID}}" type="number" value="{{.Value}}" />`)
+	web.RegisterType[EuroCent](`<input id="{{.ID}}" name="{{.ID}}" type="number" step="0.01" value="{{.Value}}" />`)
 }
 
 type EuroCent int64
+
+func (ec EuroCent) String() string {
+	euro := strconv.Itoa(int(ec) / 100)
+	cent := fmt.Sprintf("%02d", int(ec)%100)
+	// TODO: Proper localization?
+	return euro + "." + cent
+}
+
+func (ec *EuroCent) Parse(val string) error {
+	normalizedVal := strings.ReplaceAll(val, ",", ".")
+	parts := strings.Split(normalizedVal, ".")
+	switch len(parts) {
+	case 1:
+		parts = append(parts, "0")
+	case 2:
+	default:
+		return fmt.Errorf("failed to parse as EuroCent: value=%q", val)
+	}
+
+	euro, err := strconv.ParseInt(parts[0], 10, 64)
+	if err != nil {
+		return fmt.Errorf("failed to parse as EuroCent: value=%q err=%w", val, err)
+	}
+
+	cents, err := strconv.ParseInt(parts[1], 10, 64)
+	if err != nil {
+		return fmt.Errorf("failed to parse as EuroCent: value=%q err=%w", val, err)
+	}
+
+	*ec = EuroCent((euro * 100) + cents)
+	return nil
+}
 
 // TODO: Can we actually remove categories?
 type Category struct {

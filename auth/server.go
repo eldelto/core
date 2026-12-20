@@ -17,6 +17,7 @@ var (
 	TemplatesFS       embed.FS
 	templater         = web.NewTemplater(TemplatesFS, AssetsFS, "templates")
 	emailTemplater    = web.NewTemplater(TemplatesFS, nil, "templates/emails")
+	InviteTemplate    = emailTemplater.GetP("invite.html")
 	MagicLinkTemplate = emailTemplater.GetP("magic_link.html")
 
 	errorHandlers web.ErrorHandlers

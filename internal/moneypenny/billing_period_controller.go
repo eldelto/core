@@ -215,6 +215,7 @@ func getBillingPeriodSSEHandler(store *storage.Storage) web.Handler {
 		// - Check permissions continuously
 		// - Skip initial state push if nothing changed
 		// - Replace data
+		// - State different than listening bucket
 		return storage.OnChange[*BillingPeriod](r.Context(), bp,
 			func(state, bp *BillingPeriod) (*BillingPeriod, error) {
 				data.BP = bp

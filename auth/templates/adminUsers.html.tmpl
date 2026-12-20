@@ -1,22 +1,38 @@
 {{define "content"}}
 
+<h2>Send Invite</h2>
+
+<p>
+  This will send an E-mail to the user, notifying them of their invite.
+</p>
+
+<form data-on:submit="@post('/admin/user', {contentType: 'form'})">
+  {{formFieldsFor .InviteForm}}
+  <button>Invite</button>
+</form>
+
+
+<h2>Registered Users</h2>
+
 <table>
   <thead>
 	<tr>
 	  <th>ID</th>
 	  <th>Email</th>
+	  <th>Status</th>
 	  <th>Role</th>
 	  <th>Action</th>
 	</tr>
   </thead>
   
   <tbody>
-	{{range . }}
+	{{range .Users }}
 	<tr>
 	  <td><a href="/admin/user/{{.ID}}">{{.ID}}</a></td>
 	  <td>{{.Email.Address}}</td>
+	  <td>{{.Status}}</td>
 	  <td>{{.Role}}</td>
-	  <td>Delete</td>
+	  <td><button data-on:click="confirm('Really want to delete this user?') && @delete('/admin/user/{{.ID}}')">Delete</button></td>
 	</tr>
 	{{end}}
   </tbody>

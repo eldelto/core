@@ -293,6 +293,7 @@ func deleteOldRecords(s *Storage, b Bucket, now time.Time) error {
 	})
 }
 
+// TODO: Implement that as bucket cron job?
 func (s *Storage) RunMaintenance() {
 	for _, b := range s.buckets {
 		if err := deleteOldRecords(s, b, time.Now()); err != nil {

@@ -75,13 +75,13 @@ func GetUser(ctx context.Context, tx storage.ReadTx, id storage.UserID) (*User, 
 	return user, nil
 }
 
-func UpdateUser(ctx context.Context, tx storage.WriteTx, data User) error {
+func updateUser(ctx context.Context, tx storage.WriteTx, data User) error {
 	cap, err := FromContext(ctx)
 	if err != nil {
 		return fmt.Errorf("update user: err=%w", err)
 	}
 
-	if err := cap.RequireRead(adminUserResource(data.ID)); err != nil {
+	if err := cap.RequireWrite(adminUserResource(data.ID)); err != nil {
 		return fmt.Errorf("update user: err=%w", err)
 	}
 

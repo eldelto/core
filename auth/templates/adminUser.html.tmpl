@@ -1,6 +1,6 @@
 {{define "content"}}
 
-<h1>Edit {{.User.Email.Address}}!</h1>
+<h2>Edit {{.User.Email.Address}}!</h2>
 
 <form data-on:submit="@put('{{.User.ID}}', {contentType: 'form'})">
   {{formFieldsFor .Form}}

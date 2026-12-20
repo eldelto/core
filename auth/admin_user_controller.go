@@ -18,12 +18,22 @@ func NewAdminUserController(service *Service) chi.Router {
 	r := chi.NewRouter()
 	r.Route("/admin/user", func(r chi.Router) {
 		r.Get("/", errorHandlers.Handle(adminListUsersHandler(service)))
+		r.Post("/", errorHandlers.Handle(adminInviteUserHandler(service)))
 		r.Get("/{id}", errorHandlers.Handle(adminGetUserHandler(service)))
 		r.Put("/{id}", errorHandlers.Handle(adminUpdateUserHandler(service)))
 		r.Delete("/{id}", errorHandlers.Handle(adminDeleteUserHandler(service)))
 	})
 
 	return r
+}
+
+type inviteForm struct {
+	Email web.Email
+}
+
+type usersData struct {
+	InviteForm inviteForm
+	Users      []*User
 }
 
 func adminListUsersHandler(service *Service) web.Handler {
@@ -38,7 +48,23 @@ func adminListUsersHandler(service *Service) web.Handler {
 			return err
 		}
 
-		return adminUsersTemplate.Execute(w, users)
+		data := usersData{
+			Users: users,
+		}
+		return adminUsersTemplate.Execute(w, data)
+	}
+}
+
+func adminInviteUserHandler(service *Service) web.Handler {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		var form inviteForm
+		if err := web.ParseForm(r, &form); err != nil {
+			return err
+		}
+
+		return service.store.Write(func(tx storage.WriteTx) error {
+			return service.invite(r.Context(), tx, mail.Address(form.Email))
+		})
 	}
 }
 
@@ -101,6 +127,7 @@ func adminUpdateUserHandler(service *Service) web.Handler {
 			return err
 		}
 
+		// TODO: Move to service
 		return service.store.Write(func(tx storage.WriteTx) error {
 			user, err := GetUser(r.Context(), tx, userID)
 			if err != nil {
@@ -109,27 +136,28 @@ func adminUpdateUserHandler(service *Service) web.Handler {
 			user.Email = mail.Address(form.Email)
 			user.Role = ParseRole(form.Role.Value)
 
-			return UpdateUser(r.Context(), tx, *user)
+			return updateUser(r.Context(), tx, *user)
 		})
 	}
 }
 
 func adminDeleteUserHandler(service *Service) web.Handler {
 	return func(w http.ResponseWriter, r *http.Request) error {
-		// TODO: Implement
-
-		userID, err := web.URLParamAsUUID(r, "id")
+		id, err := web.URLParamAsUUID(r, "id")
 		if err != nil {
 			return err
 		}
+		userID := storage.UserID(id)
 
-		err = service.store.Write(func(tx storage.WriteTx) error {
-			return service.logout(r.Context(), tx, storage.UserID(userID))
+		// TODO: Move to service
+		return service.store.Write(func(tx storage.WriteTx) error {
+			user, err := GetUser(r.Context(), tx, userID)
+			if err != nil {
+				return err
+			}
+			user.Status = StatusDeletionPending
+
+			return updateUser(r.Context(), tx, *user)
 		})
-		if err != nil {
-			return err
-		}
-
-		return nil
 	}
 }
