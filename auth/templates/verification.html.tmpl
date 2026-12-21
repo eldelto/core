@@ -12,10 +12,11 @@
   procedure.
 </p>
 
+<!-- TODO: Use field generation? -->
 <form method="POST" action="/auth/verify">
-  <label for="code">Verification code:</label>
-  <input type="text" name="code" id="code" required="true" autofocus />
-  <input type="hidden" name="email" id="email" required="true"
+  <label for="verifyForm.Code">Verification code:</label>
+  <input type="text" name="verifyForm.Code" id="verifyForm.Code" required="true" autofocus />
+  <input type="hidden" name="verifyForm.Email" id="verifyForm.Email" required="true"
 		 value="{{.}}" />
 
   <a href="/" class="secondary">Cancel</a>

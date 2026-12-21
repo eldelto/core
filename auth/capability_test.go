@@ -8,6 +8,29 @@ import (
 	"pgregory.net/rapid"
 )
 
+// Resources
+// - must be absolute paths
+// - can't contain '.' or '..'
+// - can't contain empty segments
+// - can end in either '*' or '**'
+// - '*' matches anything for that segment but no sub-segements
+// - '**' matches any sub-segements
+
+// Capabilities
+// - always have a user
+// - Read does not match Write or Owner
+// - Write matches Read but not Owner
+// - Owner matches Read and Write
+// - match concrete paths with the required permission
+// - match wildcard segments '*' with permissions
+// - match wildcard paths '**' with permissions
+// - must not match retired or expired capabilities
+// - Set & FromContext return the same capability
+// - Issue
+// - IssueShortLived
+// - Revoke
+// - AsServiceUser
+
 func TestRequireRead_ExactMatch(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		sourceScopes := generateScopes().Draw(t, "scopes")

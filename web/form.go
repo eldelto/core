@@ -186,8 +186,7 @@ func ParseForm(r *http.Request, target any) error {
 
 	for f, fVal := range targetVal.Fields() {
 		id := tName + "." + f.Name
-		fmt.Println(id)
-		rawVal := formData[id][0]
+		rawVal := strings.TrimSpace(formData[id][0])
 
 		fRef := fVal.Addr()
 		if fRef.Type().Implements(formFieldType) {
@@ -213,7 +212,6 @@ func ParseForm(r *http.Request, target any) error {
 			err := fmt.Errorf("form parsing is only supported for structs implementing the FormField interface: field=%q", id)
 			panic(err)
 		default:
-			fmt.Println(fVal.Kind())
 			err := fmt.Errorf("form parsing is not supported for this type: field=%q", id)
 			panic(err)
 		}

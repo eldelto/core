@@ -6,7 +6,6 @@ import (
 
 	"github.com/eldelto/core/storage"
 	"github.com/eldelto/core/web"
-	"github.com/eldelto/core/web/form"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -50,39 +49,30 @@ func showLogin(service *Service) web.Handler {
 }
 
 type loginForm struct {
-	email mail.Address
-}
-
-func (vf *loginForm) Parse(r *http.Request) {
-	vf.email = form.Email(r, "email")
+	Email web.Email
 }
 
 func triggerLogin(service *Service) web.Handler {
 	return func(w http.ResponseWriter, r *http.Request) error {
-		var data loginForm
-		if err := form.Parse(r, &data); err != nil {
+		var form loginForm
+		if err := web.ParseForm(r, &form); err != nil {
 			return err
 		}
 
 		err := service.store.Write(func(tx storage.WriteTx) error {
-			return service.sendMagicLink(r.Context(), tx, data.email)
+			return service.sendMagicLink(r.Context(), tx, mail.Address(form.Email))
 		})
 		if err != nil {
 			return err
 		}
 
-		return verificationTemplate.Execute(w, data.email.Address)
+		return verificationTemplate.Execute(w, form.Email.Address)
 	}
 }
 
 type verifyForm struct {
-	email mail.Address
-	code  string
-}
-
-func (vf *verifyForm) Parse(r *http.Request) {
-	vf.email = form.Email(r, "email")
-	vf.code = form.String(r, "code")
+	Email web.Email
+	Code  string
 }
 
 func redirectAfterLogin(service *Service, w http.ResponseWriter, r *http.Request,
@@ -93,8 +83,8 @@ func redirectAfterLogin(service *Service, w http.ResponseWriter, r *http.Request
 
 func verify(service *Service) web.Handler {
 	return func(w http.ResponseWriter, r *http.Request) error {
-		var data verifyForm
-		if err := form.Parse(r, &data); err != nil {
+		var form verifyForm
+		if err := web.ParseForm(r, &form); err != nil {
 			return err
 		}
 
@@ -104,7 +94,8 @@ func verify(service *Service) web.Handler {
 			err   error
 		)
 		err = service.store.Write(func(tx storage.WriteTx) error {
-			capID, cap, err = service.login(r.Context(), tx, data.email, data.code)
+			capID, cap, err = service.login(r.Context(), tx,
+				mail.Address(form.Email), form.Code)
 			return err
 		})
 		if err != nil {

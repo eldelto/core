@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/eldelto/core/internal/collections"
@@ -403,7 +404,7 @@ func deleteBudgetPotHandler(store *storage.Storage) web.Handler {
 			}
 
 			bp.BudgetPots = slices.DeleteFunc(bp.BudgetPots, func(b BudgetPot) bool {
-				return b.CategoryName == category
+				return strings.TrimSpace(b.CategoryName) == category
 			})
 
 			return updateBillingPeriod(r.Context(), tx, bp)

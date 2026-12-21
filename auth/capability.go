@@ -114,6 +114,7 @@ var (
 	ErrUnautorized     = errors.New("unauthorized")
 )
 
+// TODO: Move to user
 type User struct {
 	ID     storage.UserID
 	Email  mail.Address
@@ -170,6 +171,9 @@ func (s Scopes) Add(perm Permission, parts ...string) {
 	s[resource] = perm
 }
 
+// TODO: Resources should support segment wildcards and path wildcards:
+// /user/* - any user
+// /user/:id/** - everything of that user
 func prefixSearch(s Scopes, target Resource) *Permission {
 	for res, perm := range s {
 		str := strings.TrimSuffix(string(res), "/*")
@@ -295,7 +299,8 @@ func generateCapability(creator User, user *User, scopes Scopes,
 	validFor time.Duration) (CapabilityID, Capability, error) {
 	rawID, err := uuid.NewRandom()
 	if err != nil {
-		return CapabilityID{}, Capability{}, fmt.Errorf("generate token: %w", err)
+		return CapabilityID{}, Capability{},
+			fmt.Errorf("generate capability: %w", err)
 	}
 	id := CapabilityID(rawID)
 
