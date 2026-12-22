@@ -81,7 +81,7 @@ func TestInvalidResource(t *testing.T) {
 	})
 }
 
-// Scopes
+// Capabilities
 
 func generatePermission() *rapid.Generator[Permission] {
 	return rapid.Custom(func(t *rapid.T) Permission {
