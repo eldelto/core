@@ -102,6 +102,18 @@ func AssertNotNil(t TI, actual any, title string) {
 	}
 }
 
+func AssertPanic(t TI, f func(), title string) {
+	t.Helper()
+
+	defer func() {
+		if r := recover(); r == nil {
+			t.Errorf("%s should panic but didn't", title)
+		}
+	}()
+
+	f()
+}
+
 type Response struct {
 	response   *http.Response
 	T          TI

@@ -188,13 +188,7 @@ func Initialize(store *storage.Storage) {
 
 func categoryResource(userID storage.UserID, parts ...string) auth.Resource {
 	parts = append([]string{"/user", userID.String(), "category"}, parts...)
-
-	r, err := auth.NewResource(parts...)
-	if err != nil {
-		panic(err)
-	}
-
-	return r
+	return auth.NewResource(parts...)
 }
 
 func listCategories(ctx context.Context, tx storage.ReadTx, userID storage.UserID) ([]Category, error) {
@@ -290,13 +284,7 @@ func deleteCategory(ctx context.Context, tx storage.WriteTx, userID storage.User
 
 func billingPeriodResource(userID storage.UserID, parts ...string) auth.Resource {
 	parts = append([]string{"/user", userID.String(), "billingPeriod"}, parts...)
-
-	r, err := auth.NewResource(parts...)
-	if err != nil {
-		panic(err)
-	}
-
-	return r
+	return auth.NewResource(parts...)
 }
 
 func listBillingPeriods(ctx context.Context, tx storage.ReadTx,

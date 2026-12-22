@@ -9,24 +9,12 @@ import (
 
 func userResource(id storage.UserID, parts ...string) Resource {
 	parts = append([]string{"/user", id.String()}, parts...)
-
-	r, err := NewResource(parts...)
-	if err != nil {
-		panic(err)
-	}
-
-	return r
+	return NewResource(parts...)
 }
 
 func adminUserResource(id storage.UserID, parts ...string) Resource {
 	parts = append([]string{"/admin/user", id.String()}, parts...)
-
-	r, err := NewResource(parts...)
-	if err != nil {
-		panic(err)
-	}
-
-	return r
+	return NewResource(parts...)
 }
 
 func ListUsers(ctx context.Context, tx storage.ReadTx) ([]*User, error) {

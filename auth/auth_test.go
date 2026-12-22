@@ -88,41 +88,6 @@ func generateRole() *rapid.Generator[Role] {
 	})
 }
 
-func generatePermission() *rapid.Generator[Permission] {
-	return rapid.Custom(func(t *rapid.T) Permission {
-		raw := rapid.UintMax(uint(PermissionOwner)).Draw(t, "raw permission")
-		return Permission(raw)
-	})
-}
-
-func generateResource() *rapid.Generator[Resource] {
-	return rapid.Custom(func(t *rapid.T) Resource {
-		raw := rapid.StringMatching(`/[a-z/]\*?`).Draw(t, "resource")
-		resource, err := NewResource(raw)
-		if err != nil {
-			t.Fatalf("Resource generator: raw=%q, err=%v", raw, err)
-		}
-
-		return resource
-	})
-}
-
-func generateScopes() *rapid.Generator[Scopes] {
-	return rapid.Custom(func(t *rapid.T) Scopes {
-		max := rapid.IntMin(1).Draw(t, "scope max")
-		resources := rapid.SliceOfN(generateResource(), 1, max).
-			Draw(t, "resources")
-
-		scopes := Scopes{}
-		for _, r := range resources {
-			perm := generatePermission().Draw(t, "permission")
-			scopes.Add(perm, string(r))
-		}
-
-		return scopes
-	})
-}
-
 func generateUser() *rapid.Generator[User] {
 	return rapid.Custom(func(t *rapid.T) User {
 		return User{
@@ -237,10 +202,10 @@ func TestLogin(t *testing.T) {
 		AssertEquals(t, serviceUser.ID, cap.CreatedByID, "creator IDs match")
 
 		scopes = Scopes{}
-		scopes.Add(PermissionOwner, "user", user.ID.String(), "*")
-		scopes.Add(PermissionOwner, "user", "me")
-		scopes.Add(PermissionWrite, "admin", "user")
-		scopes.Add(PermissionWrite, "admin", "user", "*")
+		scopes.Add(PermissionOwner, NewResource("user", user.ID.String(), "*"))
+		scopes.Add(PermissionOwner, NewResource("user", "me"))
+		scopes.Add(PermissionWrite, NewResource("admin", "user"))
+		scopes.Add(PermissionWrite, NewResource("admin", "user", "*"))
 		AssertEquals(t, scopes, cap.Scopes, "scopes match")
 		AssertEquals(t, true, cap.Valid(), "capability is valid")
 

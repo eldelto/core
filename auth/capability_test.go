@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -9,12 +10,101 @@ import (
 )
 
 // Resources
-// - must be absolute paths
-// - can't contain '.' or '..'
-// - can't contain empty segments
-// - can end in either '*' or '**'
-// - '*' matches anything for that segment but no sub-segements
-// - '**' matches any sub-segements
+
+func resourceSegment() *rapid.Generator[string] {
+	return rapid.OneOf(
+		rapid.StringMatching(`[A-z]+`),
+		rapid.StringMatching(`\.[A-z]+`),
+	)
+}
+
+func invalidResourceSegment() *rapid.Generator[string] {
+	return rapid.OneOf(
+		rapid.StringMatching(`\*+`),
+	)
+}
+
+func generateResource() *rapid.Generator[Resource] {
+	return rapid.Custom(func(t *rapid.T) Resource {
+		segmentCount := rapid.UintRange(1, 1000).Draw(t, "resource segment count")
+		segments := make([]string, segmentCount)
+		for i := range segments {
+			segments[i] = resourceSegment().Draw(t, "resource segment")
+		}
+
+		if len(segments) > 1 {
+			segments[segmentCount-1] = rapid.StringMatching(`\*?\*?`).Draw(t, "resource last part")
+		}
+
+		resource := NewResource(segments...)
+		return resource
+	})
+}
+
+func TestValidResource(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		r := generateResource().Draw(t, "resource")
+		AssertNotEquals(t, "", string(r), "must not be empty")
+		AssertEquals(t, false, strings.Contains(string(r), "/./"),
+			"must not contain relative path symbols")
+		AssertEquals(t, false, strings.Contains(string(r), "/../"),
+			"must not contain parent path symbols")
+	})
+}
+
+func TestInvalidResource(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		segmentCount := rapid.UintMax(1000).Draw(t, "resource segment count")
+		segments := make([]string, segmentCount)
+
+		// Force the invalid segment to not be the last one as this is
+		// sometimes a valid configuration.
+		invalidSegmentRange := len(segments) - 2
+		if invalidSegmentRange < 0 {
+			invalidSegmentRange = 0
+		}
+		invalidSegment := int(rapid.UintMax(uint(invalidSegmentRange)).Draw(t, "invalid segment index"))
+
+		if len(segments) > 0 {
+			for i := range segments {
+				if i == invalidSegment {
+					segments[i] = invalidResourceSegment().Draw(t, "invalid resource segment")
+				} else {
+					segments[i] = resourceSegment().Draw(t, "resource segment")
+				}
+			}
+		}
+
+		raw := "/" + strings.Join(segments, "/")
+		fmt.Println("in: " + raw)
+		AssertPanic(t, func() { NewResource(raw) }, "invalid resource")
+	})
+}
+
+// Scopes
+
+func generatePermission() *rapid.Generator[Permission] {
+	return rapid.Custom(func(t *rapid.T) Permission {
+		raw := rapid.UintMax(uint(PermissionOwner)).Draw(t, "raw permission")
+		return Permission(raw)
+	})
+}
+
+func generateScopes() *rapid.Generator[Scopes] {
+	return rapid.Custom(func(t *rapid.T) Scopes {
+		max := rapid.IntMin(1).Draw(t, "scope max")
+		resources := rapid.SliceOfN(generateResource(), 1, max).
+			Draw(t, "resources")
+
+		scopes := Scopes{}
+		for _, r := range resources {
+			perm := generatePermission().Draw(t, "permission")
+			scopes.Add(perm, r)
+		}
+
+		return scopes
+	})
+}
 
 // Capabilities
 // - always have a user
@@ -61,14 +151,14 @@ func TestRequireRead_PrefixMatch(t *testing.T) {
 			base + strings.TrimRight(string(generateResource().Draw(t, "suffix")), "*"))
 
 		matchScopes := Scopes{}
-		matchScopes.Add(PermissionRead, string(base), "*")
+		matchScopes.Add(PermissionRead, NewResource(base, "*"))
 		cap := CapabilityCtx{Scopes: matchScopes}
 		AssertNoError(t, cap.RequireRead(resource), "match wildcard")
 
 		// Other resource base
 		failScopes := Scopes{}
-		failScopes.Add(PermissionRead, "/other",
-			string(generateResource().Draw(t, "fail prefix")))
+		failScopes.Add(PermissionRead, NewResource("/other",
+			string(generateResource().Draw(t, "fail prefix"))))
 		cap = CapabilityCtx{Scopes: failScopes}
 		AssertError(t, cap.RequireRead(resource), "not match wildcard")
 
@@ -76,7 +166,7 @@ func TestRequireRead_PrefixMatch(t *testing.T) {
 		len := rapid.IntRange(2, len(base)-1).Draw(t, "base slice")
 		shortBase := base[:len]
 		failScopes = Scopes{}
-		failScopes.Add(PermissionRead, shortBase, "*")
+		failScopes.Add(PermissionRead, NewResource(shortBase, "*"))
 		cap = CapabilityCtx{Scopes: failScopes}
 		AssertError(t, cap.RequireRead(resource), "not match partial base")
 	})
@@ -112,7 +202,7 @@ func TestRequireUser(t *testing.T) {
 		resource := generateResource().Draw(t, "resource")
 
 		scopes := Scopes{}
-		scopes.Add(PermissionRead, string(resource))
+		scopes.Add(PermissionRead, resource)
 
 		cap := CapabilityCtx{Scopes: scopes}
 		_, err := cap.RequireUser()

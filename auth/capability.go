@@ -138,37 +138,62 @@ func (u *User) Deleted() bool {
 
 type Resource string
 
-func NewResource(parts ...string) (Resource, error) {
+func NewResource(parts ...string) Resource {
+	for _, p := range parts {
+		if strings.Contains(p, "..") {
+			panic(fmt.Errorf("resource: segment can't contain reference to parent: parts=%q", parts))
+		}
+	}
+
 	res, err := url.JoinPath("/", parts...)
 	if err != nil {
-		return "", fmt.Errorf("invalid resource path: parts=%q, err=%w", parts, err)
+		panic(fmt.Errorf("resource: invalid path: parts=%q, err=%w", parts, err))
 	}
+
+	res, err = url.PathUnescape(res)
+	if err != nil {
+		panic(fmt.Errorf("resource: parts=%q, err=%w", parts, err))
+	}
+
 	res = strings.TrimSpace(res)
+
+	fmt.Println("out: " + res)
+
+	if strings.Trim(res, "/") == "" {
+		panic(fmt.Errorf("resource: needs at least one non-empty segment: parts=%q, err=%w", parts, err))
+	}
+
+	if strings.Trim(res, "/*") == "" {
+		panic(fmt.Errorf("resource: needs at least one non-wildcard segment: parts=%q, err=%w", parts, err))
+	}
 
 	switch strings.Count(res, "*") {
 	case 0:
 	case 1:
-		if res[len(res)-1] != '*' {
-			return "", fmt.Errorf("only postfix wildcards are allowed")
+		if !strings.HasSuffix(res, "*") {
+			panic(fmt.Errorf("resource: only postfix wildcards are allowed: parts=%q, err=%w", parts, err))
 		}
-	default:
-		return "",
-			fmt.Errorf("only a single postfix wildcard is allowed")
+	case 2:
+		if !strings.HasSuffix(res, "**") {
+			panic(fmt.Errorf("resource: only postfix wildcards are allowed: parts=%q, err=%w", parts, err))
+		}
 
+	default:
+		panic(fmt.Errorf("resource: only a single postfix wildcard is allowed: parts=%q, err=%w", parts, err))
 	}
 
-	return Resource(res), nil
+	return Resource(res)
+}
+
+func (r Resource) JoinPath(parts ...string) Resource {
+	parts = append([]string{string(r)}, parts...)
+	return NewResource(parts...)
 }
 
 type Scopes map[Resource]Permission
 
-func (s Scopes) Add(perm Permission, parts ...string) {
-	resource, err := NewResource(parts...)
-	if err != nil {
-		panic(err)
-	}
-
-	s[resource] = perm
+func (s Scopes) Add(perm Permission, res Resource) {
+	s[res] = perm
 }
 
 // TODO: Resources should support segment wildcards and path wildcards:

@@ -86,7 +86,7 @@ func NewService(config Config, store *storage.Storage,
 func (s *Service) sendMagicLink(ctx context.Context, tx storage.WriteTx, email mail.Address) error {
 	// Silently stop when we don't know the user.
 	scopes := Scopes{}
-	scopes.Add(PermissionRead, string(userEmailResource(email)))
+	scopes.Add(PermissionRead, userEmailResource(email))
 	err := AsServiceUser(scopes, func(ctx context.Context) error {
 		_, err := findUserByEmail(ctx, tx, email)
 		return err
@@ -98,8 +98,8 @@ func (s *Service) sendMagicLink(ctx context.Context, tx storage.WriteTx, email m
 	}
 
 	scopes = Scopes{}
-	scopes.Add(PermissionWrite, "user", email.Address, "login")
-	scopes.Add(PermissionRead, "user", email.Address)
+	scopes.Add(PermissionWrite, userEmailResource(email).JoinPath("login"))
+	scopes.Add(PermissionRead, userEmailResource(email))
 
 	_, code, _, err := IssueShortLivedCapability(tx, serviceUser, nil, scopes)
 	if err != nil {
@@ -195,14 +195,14 @@ func createUserScopes(u *User) Scopes {
 	scopes := Scopes{}
 	switch u.Role {
 	case RoleUser:
-		scopes.Add(PermissionOwner, "user", u.ID.String(), "*")
-		scopes.Add(PermissionOwner, "user", "me")
+		scopes.Add(PermissionOwner, NewResource("user", u.ID.String(), "*"))
+		scopes.Add(PermissionOwner, NewResource("user", "me"))
 
 	case RoleAdmin:
-		scopes.Add(PermissionOwner, "user", u.ID.String(), "*")
-		scopes.Add(PermissionOwner, "user", "me")
-		scopes.Add(PermissionWrite, "admin", "user")
-		scopes.Add(PermissionWrite, "admin", "user", "*")
+		scopes.Add(PermissionOwner, NewResource("user", u.ID.String(), "*"))
+		scopes.Add(PermissionOwner, NewResource("user", "me"))
+		scopes.Add(PermissionWrite, NewResource("admin", "user"))
+		scopes.Add(PermissionWrite, NewResource("admin", "user", "*"))
 	}
 
 	return scopes
@@ -283,7 +283,7 @@ func (s *Service) login(ctx context.Context, tx storage.WriteTx,
 	}
 
 	scopes := Scopes{}
-	scopes.Add(PermissionWrite, string(adminUserResource(user.ID)))
+	scopes.Add(PermissionWrite, adminUserResource(user.ID))
 	err = AsServiceUser(scopes, func(ctx context.Context) error {
 		return s.ensureActive(ctx, tx, user)
 	})
