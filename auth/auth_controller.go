@@ -39,8 +39,8 @@ func showLogin(service *Service) web.Handler {
 				r = r.Clone(ctx)
 				return nil
 			})
-			if err == nil && cap.UserID != nil {
-				return redirectAfterLogin(service, w, r, *cap.UserID)
+			if err == nil {
+				return redirectAfterLogin(service, w, r, cap.UserID)
 			}
 		}
 
@@ -103,6 +103,6 @@ func verify(service *Service) web.Handler {
 		}
 
 		service.setCapabilityCookie(w, capID, *cap)
-		return redirectAfterLogin(service, w, r, *cap.UserID)
+		return redirectAfterLogin(service, w, r, cap.UserID)
 	}
 }

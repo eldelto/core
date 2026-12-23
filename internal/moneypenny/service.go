@@ -201,12 +201,7 @@ func listCategories(ctx context.Context, tx storage.ReadTx, userID storage.UserI
 		return nil, err
 	}
 
-	user, err := cap.RequireUser()
-	if err != nil {
-		return nil, err
-	}
-
-	userCategories, err := storage.Load[*UserCategories](tx, categoryBucket, user.ID[:])
+	userCategories, err := storage.Load[*UserCategories](tx, categoryBucket, cap.User.ID[:])
 	switch {
 	case errors.Is(err, storage.ErrNotFound):
 		return []Category{}, nil
@@ -230,11 +225,6 @@ func createCategory(ctx context.Context, tx storage.WriteTx, userID storage.User
 		return err
 	}
 
-	user, err := cap.RequireUser()
-	if err != nil {
-		return err
-	}
-
 	category := Category{name}
 	categories, err := listCategories(ctx, tx, userID)
 	if err != nil {
@@ -243,11 +233,11 @@ func createCategory(ctx context.Context, tx storage.WriteTx, userID storage.User
 
 	categories = append(categories, category)
 	userCategories := UserCategories{
-		UserID:     user.ID,
+		UserID:     cap.User.ID,
 		Categories: categories,
 	}
 
-	return storage.Store(tx, categoryBucket, &userCategories, user.ID)
+	return storage.Store(tx, categoryBucket, &userCategories, cap.User.ID)
 }
 
 func deleteCategory(ctx context.Context, tx storage.WriteTx, userID storage.UserID,
@@ -261,11 +251,6 @@ func deleteCategory(ctx context.Context, tx storage.WriteTx, userID storage.User
 		return err
 	}
 
-	user, err := cap.RequireUser()
-	if err != nil {
-		return err
-	}
-
 	categories, err := listCategories(ctx, tx, userID)
 	if err != nil {
 		return err
@@ -275,11 +260,11 @@ func deleteCategory(ctx context.Context, tx storage.WriteTx, userID storage.User
 	})
 
 	userCategories := UserCategories{
-		UserID:     user.ID,
+		UserID:     cap.User.ID,
 		Categories: categories,
 	}
 
-	return storage.Store(tx, categoryBucket, &userCategories, user.ID)
+	return storage.Store(tx, categoryBucket, &userCategories, cap.User.ID)
 }
 
 func billingPeriodResource(userID storage.UserID, parts ...string) auth.Resource {
@@ -370,11 +355,6 @@ func createNextBillingPeriod(ctx context.Context, tx storage.WriteTx,
 		return nil, err
 	}
 
-	user, err := cap.RequireUser()
-	if err != nil {
-		return nil, err
-	}
-
 	now := time.Now()
 	lastMonth := now.AddDate(0, -1, 0)
 	lastBP, err := storage.LoadFunc[*BillingPeriod](tx, billingPeriodBucket, func(bp *BillingPeriod) bool {
@@ -407,7 +387,7 @@ func createNextBillingPeriod(ctx context.Context, tx storage.WriteTx,
 		BudgetPots: budgePots,
 	}
 
-	if err := storage.Store(tx, billingPeriodBucket, &bp, user.ID); err != nil {
+	if err := storage.Store(tx, billingPeriodBucket, &bp, cap.User.ID); err != nil {
 		return nil, fmt.Errorf("create next billing period: %w", err)
 	}
 
@@ -424,12 +404,7 @@ func updateBillingPeriod(ctx context.Context, tx storage.WriteTx, bp *BillingPer
 		return err
 	}
 
-	user, err := cap.RequireUser()
-	if err != nil {
-		return err
-	}
-
-	if err := storage.Store(tx, billingPeriodBucket, bp, user.ID); err != nil {
+	if err := storage.Store(tx, billingPeriodBucket, bp, cap.User.ID); err != nil {
 		return fmt.Errorf("update billing period: %w", err)
 	}
 

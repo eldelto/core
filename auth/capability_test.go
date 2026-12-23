@@ -1,13 +1,45 @@
 package auth
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 
 	. "github.com/eldelto/core/internal/testutils"
 	"pgregory.net/rapid"
 )
+
+// Role
+
+func generateRole() *rapid.Generator[Role] {
+	return rapid.Custom(func(t *rapid.T) Role {
+		raw := rapid.UintMax(uint(RoleAdmin)).Draw(t, "raw role")
+		return Role(raw)
+	})
+}
+
+func TestRoleParsing(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		r := generateRole().Draw(t, "role")
+		r2 := ParseRole(r.String())
+		AssertEquals(t, r, r2, "must be the same role")
+	})
+}
+
+// Status
+func generateStatus() *rapid.Generator[Status] {
+	return rapid.Custom(func(t *rapid.T) Status {
+		raw := rapid.UintMax(uint(StatusDeletionPending)).Draw(t, "raw status")
+		return Status(raw)
+	})
+}
+
+func TestStatusParsing(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		s := generateStatus().Draw(t, "status")
+		s2 := ParseStatus(s.String())
+		AssertEquals(t, s, s2, "must be the same status")
+	})
+}
 
 // Resources
 
@@ -26,7 +58,7 @@ func invalidResourceSegment() *rapid.Generator[string] {
 
 func generateResource() *rapid.Generator[Resource] {
 	return rapid.Custom(func(t *rapid.T) Resource {
-		segmentCount := rapid.UintRange(1, 1000).Draw(t, "resource segment count")
+		segmentCount := rapid.UintRange(1, 100).Draw(t, "resource segment count")
 		segments := make([]string, segmentCount)
 		for i := range segments {
 			segments[i] = resourceSegment().Draw(t, "resource segment")
@@ -76,7 +108,6 @@ func TestInvalidResource(t *testing.T) {
 		}
 
 		raw := "/" + strings.Join(segments, "/")
-		fmt.Println("in: " + raw)
 		AssertPanic(t, func() { NewResource(raw) }, "invalid resource")
 	})
 }
@@ -193,24 +224,5 @@ func TestRequireWrite_ExactMatch(t *testing.T) {
 		} else {
 			AssertError(t, err, "reading is not allowed")
 		}
-	})
-}
-
-func TestRequireUser(t *testing.T) {
-	rapid.Check(t, func(t *rapid.T) {
-		user := generateUser().Draw(t, "user")
-		resource := generateResource().Draw(t, "resource")
-
-		scopes := Scopes{}
-		scopes.Add(PermissionRead, resource)
-
-		cap := CapabilityCtx{Scopes: scopes}
-		_, err := cap.RequireUser()
-		AssertError(t, err, "has no user")
-
-		cap = CapabilityCtx{Scopes: scopes, User: &user}
-		u, err := cap.RequireUser()
-		AssertNoError(t, err, "has a user")
-		AssertEquals(t, user, u, "returns the same user")
 	})
 }

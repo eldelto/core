@@ -81,13 +81,6 @@ func generateDuration() *rapid.Generator[time.Duration] {
 	})
 }
 
-func generateRole() *rapid.Generator[Role] {
-	return rapid.Custom(func(t *rapid.T) Role {
-		raw := rapid.UintMax(uint(RoleAdmin)).Draw(t, "raw role")
-		return Role(raw)
-	})
-}
-
 func generateUser() *rapid.Generator[User] {
 	return rapid.Custom(func(t *rapid.T) User {
 		return User{
@@ -100,7 +93,7 @@ func generateUser() *rapid.Generator[User] {
 
 func fakeCapability(ctx context.Context, scopes Scopes) context.Context {
 	capCtx := CapabilityCtx{
-		User:   &serviceUser,
+		User:   serviceUser,
 		Scopes: scopes,
 	}
 
@@ -121,14 +114,19 @@ func TestIssueCapability(t *testing.T) {
 			validFor = generateDuration().Draw(t, "validFor")
 		)
 
-		err = store.Write(func(tx storage.WriteTx) error {
-			capID, cap, err = IssueCapability(tx, serviceUser, &user, scopes, validFor)
-			return err
-		})
+		s := Scopes{}
+		s.Add(PermissionWrite, NewResource("/user", user.ID.String()))
+		err =
+			AsServiceUser(s, func(ctx context.Context) error {
+				return store.Write(func(tx storage.WriteTx) error {
+					capID, cap, err = IssueCapability(ctx, tx, user, scopes, validFor)
+					return err
+				})
+			})
 
 		AssertNoError(t, err, "issue capability")
 		AssertNotEquals(t, uuid.UUID{}, capID, "capability ID is not empty")
-		AssertEquals(t, *cap.UserID, user.ID, "user IDs match")
+		AssertEquals(t, cap.UserID, user.ID, "user IDs match")
 		AssertEquals(t, serviceUser.ID, cap.CreatedByID, "creator IDs match")
 		AssertEquals(t, scopes, cap.Scopes, "scopes match")
 		AssertEquals(t, true, now.Before(cap.ValidUntil), "valid until is in the future")
@@ -198,7 +196,7 @@ func TestLogin(t *testing.T) {
 		})
 		user := users[i]
 		AssertNotEquals(t, uuid.UUID{}, capID, "capability ID is not empty")
-		AssertEquals(t, *cap.UserID, user.ID, "user IDs match")
+		AssertEquals(t, cap.UserID, user.ID, "user IDs match")
 		AssertEquals(t, serviceUser.ID, cap.CreatedByID, "creator IDs match")
 
 		scopes = Scopes{}

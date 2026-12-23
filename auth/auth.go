@@ -85,10 +85,12 @@ func NewService(config Config, store *storage.Storage,
 
 func (s *Service) sendMagicLink(ctx context.Context, tx storage.WriteTx, email mail.Address) error {
 	// Silently stop when we don't know the user.
+	var user *User
 	scopes := Scopes{}
 	scopes.Add(PermissionRead, userEmailResource(email))
 	err := AsServiceUser(scopes, func(ctx context.Context) error {
-		_, err := findUserByEmail(ctx, tx, email)
+		u, err := findUserByEmail(ctx, tx, email)
+		user = u
 		return err
 	})
 	if err != nil {
@@ -97,14 +99,18 @@ func (s *Service) sendMagicLink(ctx context.Context, tx storage.WriteTx, email m
 		return nil
 	}
 
+	// TODO: Move both AsServiceUser calls one layer up?
+	var code string
 	scopes = Scopes{}
-	scopes.Add(PermissionWrite, userEmailResource(email).JoinPath("login"))
-	scopes.Add(PermissionRead, userEmailResource(email))
+	scopes.Add(PermissionWrite, userResource(user.ID))
+	AsServiceUser(scopes, func(ctx context.Context) error {
+		scopes := Scopes{}
+		scopes.Add(PermissionWrite, userEmailResource(email).JoinPath("login"))
+		scopes.Add(PermissionRead, userEmailResource(email))
 
-	_, code, _, err := IssueShortLivedCapability(tx, serviceUser, nil, scopes)
-	if err != nil {
-		return fmt.Errorf("magic link: %w", err)
-	}
+		_, code, _, err = IssueShortLivedCapability(ctx, tx, *user, scopes)
+		return err
+	})
 
 	return s.mailer.Send(*s.config.DefaultSender,
 		email,
@@ -223,17 +229,12 @@ func (s *Service) invite(ctx context.Context, tx storage.WriteTx, email mail.Add
 		return err
 	}
 
-	sender, err := cap.RequireUser()
-	if err != nil {
-		return fmt.Errorf("invite: err=%w", err)
-	}
-
 	if _, err := createUser(ctx, tx, email); err != nil {
 		return fmt.Errorf("invite: err=%w", err)
 	}
 
 	data := inviteData{
-		Sender: &sender,
+		Sender: &cap.User,
 		URL:    s.config.Host.JoinPath(s.config.LoginPath),
 	}
 
@@ -291,11 +292,17 @@ func (s *Service) login(ctx context.Context, tx storage.WriteTx,
 		return CapabilityID{}, nil, fmt.Errorf("login: err=%w", err)
 	}
 
-	scopes = createUserScopes(user)
-	capabilityID, capability, err := IssueCapability(tx, serviceUser, user, scopes,
-		loginTokenValidity)
+	var capabilityID CapabilityID
+	scopes = Scopes{}
+	scopes.Add(PermissionWrite, userResource(user.ID))
+	err = AsServiceUser(scopes, func(ctx context.Context) error {
+		scopes = createUserScopes(user)
+		capabilityID, capability, err = IssueCapability(ctx, tx, *user, scopes,
+			loginTokenValidity)
+		return err
+	})
 	if err != nil {
-		return capabilityID, capability, fmt.Errorf("login: err=%w", err)
+		return CapabilityID{}, nil, fmt.Errorf("login: err=%w", err)
 	}
 
 	return capabilityID, capability, nil
@@ -310,7 +317,7 @@ func listUserCapabilities(tx storage.ReadTx, id storage.UserID) ([]*Capability, 
 	// TODO: This is highly inefficient
 	res := []*Capability{}
 	for _, c := range caps {
-		if c.UserID != nil && *c.UserID == id {
+		if c.UserID == id {
 			res = append(res, c)
 		}
 	}
@@ -343,12 +350,8 @@ func (s *Service) logout(ctx context.Context, tx storage.WriteTx,
 	if err := cap.RequireWrite(userResource(id, "logout")); err != nil {
 		return err
 	}
-	user, err := cap.RequireUser()
-	if err != nil {
-		return fmt.Errorf("logout: err=%w", err)
-	}
 
-	return revokeAllUserCapabilities(tx, user)
+	return revokeAllUserCapabilities(tx, cap.User)
 }
 
 func (s *Service) LoginRedirect(ctx context.Context) string {

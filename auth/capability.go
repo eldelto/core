@@ -157,8 +157,6 @@ func NewResource(parts ...string) Resource {
 
 	res = strings.TrimSpace(res)
 
-	fmt.Println("out: " + res)
-
 	if strings.Trim(res, "/") == "" {
 		panic(fmt.Errorf("resource: needs at least one non-empty segment: parts=%q, err=%w", parts, err))
 	}
@@ -242,7 +240,7 @@ type CapabilityHash []byte
 type Capability struct {
 	Hash        CapabilityHash
 	CreatedByID storage.UserID
-	UserID      *storage.UserID
+	UserID      storage.UserID
 	ValidUntil  time.Time
 	RevokedAt   *time.Time
 	Scopes      Scopes
@@ -265,17 +263,8 @@ func (c *Capability) Validate() error {
 
 type CapabilityCtx struct {
 	Hash   CapabilityHash
-	User   *User
+	User   User
 	Scopes Scopes
-}
-
-func (c *CapabilityCtx) RequireUser() (User, error) {
-	if c.User != nil {
-		return *c.User, nil
-	}
-
-	return User{}, fmt.Errorf("requires user context: capability=%q err=%w",
-		c.Hash, ErrUnautorized)
 }
 
 func (c *CapabilityCtx) RequireRead(res Resource) error {
@@ -320,7 +309,7 @@ func validUntil(validFor time.Duration) time.Time {
 	return time.Now().Add(validFor)
 }
 
-func generateCapability(creator User, user *User, scopes Scopes,
+func generateCapability(creator User, user User, scopes Scopes,
 	validFor time.Duration) (CapabilityID, Capability, error) {
 	rawID, err := uuid.NewRandom()
 	if err != nil {
@@ -329,15 +318,10 @@ func generateCapability(creator User, user *User, scopes Scopes,
 	}
 	id := CapabilityID(rawID)
 
-	var userID *storage.UserID
-	if user != nil {
-		userID = &user.ID
-	}
-
 	capability := Capability{
 		Hash:        hash(id),
 		CreatedByID: creator.ID,
-		UserID:      userID,
+		UserID:      user.ID,
 		ValidUntil:  validUntil(validFor),
 		Scopes:      scopes,
 	}
@@ -346,7 +330,7 @@ func generateCapability(creator User, user *User, scopes Scopes,
 	return id, capability, nil
 }
 
-func set(ctx context.Context, user *User,
+func set(ctx context.Context, user User,
 	capability *Capability) (context.Context, error) {
 
 	capCtx := CapabilityCtx{
@@ -359,17 +343,13 @@ func set(ctx context.Context, user *User,
 
 func Set(ctx context.Context, tx storage.ReadTx,
 	capability *Capability) (context.Context, error) {
-	var user *User
-	if capability.UserID != nil {
-		u, err := storage.Load[*User](tx, userBucket, capability.UserID[:])
-		if err != nil {
-			return ctx, fmt.Errorf("set capability context: capability=%q err=%w",
-				capability.Hash, err)
-		}
-		user = u
+	user, err := storage.Load[*User](tx, userBucket, capability.UserID[:])
+	if err != nil {
+		return ctx, fmt.Errorf("set capability context: capability=%q err=%w",
+			capability.Hash, err)
 	}
 
-	return set(ctx, user, capability)
+	return set(ctx, *user, capability)
 }
 
 func FromContext(ctx context.Context) (CapabilityCtx, error) {
@@ -387,14 +367,25 @@ func FromContext(ctx context.Context) (CapabilityCtx, error) {
 	return capability, nil
 }
 
-func IssueCapability(tx storage.WriteTx, creator User, user *User, scopes Scopes,
+func IssueCapability(ctx context.Context, tx storage.WriteTx, user User, scopes Scopes,
 	validFor time.Duration) (CapabilityID, *Capability, error) {
-	id, capability, err := generateCapability(creator, user, scopes, validFor)
+	cap, err := FromContext(ctx)
+	if err != nil {
+		err = fmt.Errorf("issue capability: err=%w", err)
+		return CapabilityID{}, nil, err
+	}
+
+	// TODO: Can users widen their capabilities with that?
+	if err := cap.RequireWrite(userResource(user.ID)); err != nil {
+		return CapabilityID{}, nil, err
+	}
+
+	id, capability, err := generateCapability(cap.User, user, scopes, validFor)
 	if err != nil {
 		return CapabilityID{}, nil, err
 	}
 
-	if err := storage.Store(tx, capabilityBucket, &capability, creator.ID); err != nil {
+	if err := storage.Store(tx, capabilityBucket, &capability, cap.User.ID); err != nil {
 		return CapabilityID{}, nil, err
 	}
 
@@ -444,8 +435,8 @@ func storeWithShortCode(tx storage.WriteTx, code string,
 	return nil
 }
 
-func IssueShortLivedCapability(tx storage.WriteTx, creator User, user *User, scopes Scopes) (CapabilityID, string, *Capability, error) {
-	id, cap, err := IssueCapability(tx, creator, user, scopes, 5*time.Minute)
+func IssueShortLivedCapability(ctx context.Context, tx storage.WriteTx, user User, scopes Scopes) (CapabilityID, string, *Capability, error) {
+	id, cap, err := IssueCapability(ctx, tx, user, scopes, 5*time.Minute)
 	if err != nil {
 		return CapabilityID{}, "", nil, err
 	}
@@ -489,11 +480,11 @@ func RevokeCapability(tx storage.WriteTx, cap *Capability, user User) error {
 
 func AsServiceUser(scopes Scopes, f func(ctx context.Context) error) error {
 	cap := Capability{
-		UserID: &serviceUser.ID,
+		UserID: serviceUser.ID,
 		Scopes: scopes,
 	}
 
-	ctx, err := set(context.Background(), &serviceUser, &cap)
+	ctx, err := set(context.Background(), serviceUser, &cap)
 	if err != nil {
 		return fmt.Errorf("as service user: err=%w", err)
 	}

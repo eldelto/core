@@ -41,8 +41,7 @@ func Me(ctx context.Context, tx storage.ReadTx) (*User, error) {
 		return nil, fmt.Errorf("get user: err=%w", err)
 	}
 
-	user, err := cap.RequireUser()
-	return &user, err
+	return &cap.User, err
 }
 
 func GetUser(ctx context.Context, tx storage.ReadTx, id storage.UserID) (*User, error) {
@@ -73,12 +72,7 @@ func updateUser(ctx context.Context, tx storage.WriteTx, data User) error {
 		return fmt.Errorf("update user: err=%w", err)
 	}
 
-	user, err := cap.RequireUser()
-	if err != nil {
-		return fmt.Errorf("update user: err=%w", err)
-	}
-
-	err = storage.Store[*User](tx, userBucket, &data, user.ID)
+	err = storage.Store[*User](tx, userBucket, &data, cap.User.ID)
 	if err != nil {
 		return fmt.Errorf("update user: err=%w", err)
 	}
