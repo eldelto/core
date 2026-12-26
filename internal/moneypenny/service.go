@@ -197,7 +197,7 @@ func listCategories(ctx context.Context, tx storage.ReadTx, userID storage.UserI
 		return nil, err
 	}
 
-	if err := cap.RequireRead(categoryResource(userID)); err != nil {
+	if err := cap.Requires(auth.PermissionRead, categoryResource(userID)); err != nil {
 		return nil, err
 	}
 
@@ -221,7 +221,7 @@ func createCategory(ctx context.Context, tx storage.WriteTx, userID storage.User
 		return err
 	}
 
-	if err := cap.RequireWrite(categoryResource(userID)); err != nil {
+	if err := cap.Requires(auth.PermissionWrite, categoryResource(userID)); err != nil {
 		return err
 	}
 
@@ -247,7 +247,7 @@ func deleteCategory(ctx context.Context, tx storage.WriteTx, userID storage.User
 		return err
 	}
 
-	if err := cap.RequireWrite(categoryResource(userID, name)); err != nil {
+	if err := cap.Requires(auth.PermissionWrite, categoryResource(userID, name)); err != nil {
 		return err
 	}
 
@@ -279,7 +279,7 @@ func listBillingPeriods(ctx context.Context, tx storage.ReadTx,
 		return nil, err
 	}
 
-	if err := cap.RequireRead(billingPeriodResource(userID)); err != nil {
+	if err := cap.Requires(auth.PermissionRead, billingPeriodResource(userID)); err != nil {
 		return nil, err
 	}
 
@@ -297,7 +297,7 @@ func getBillingPeriod(ctx context.Context, tx storage.ReadTx,
 		return nil, err
 	}
 
-	if err := cap.RequireRead(billingPeriodResource(userID)); err != nil {
+	if err := cap.Requires(auth.PermissionRead, billingPeriodResource(userID)); err != nil {
 		return nil, err
 	}
 
@@ -311,7 +311,7 @@ func currentBillingPeriod(ctx context.Context, tx storage.ReadTx,
 		return nil, err
 	}
 
-	if err := cap.RequireRead(billingPeriodResource(userID)); err != nil {
+	if err := cap.Requires(auth.PermissionRead, billingPeriodResource(userID)); err != nil {
 		return nil, err
 	}
 
@@ -351,7 +351,7 @@ func createNextBillingPeriod(ctx context.Context, tx storage.WriteTx,
 		return nil, err
 	}
 
-	if err := cap.RequireWrite(billingPeriodResource(userID)); err != nil {
+	if err := cap.Requires(auth.PermissionWrite, billingPeriodResource(userID)); err != nil {
 		return nil, err
 	}
 
@@ -400,7 +400,7 @@ func updateBillingPeriod(ctx context.Context, tx storage.WriteTx, bp *BillingPer
 		return err
 	}
 
-	if err := cap.RequireWrite(billingPeriodResource(bp.UserID, bp.ID.String())); err != nil {
+	if err := cap.Requires(auth.PermissionWrite, billingPeriodResource(bp.UserID, bp.ID.String())); err != nil {
 		return err
 	}
 
@@ -410,10 +410,3 @@ func updateBillingPeriod(ctx context.Context, tx storage.WriteTx, bp *BillingPer
 
 	return err
 }
-
-// Category
-// - deletedAt
-
-// BillingPeriod
-// - start
-// - end

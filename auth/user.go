@@ -23,7 +23,7 @@ func ListUsers(ctx context.Context, tx storage.ReadTx) ([]*User, error) {
 		return nil, fmt.Errorf("list users: err=%w", err)
 	}
 
-	if err := cap.RequireRead("/admin/user"); err != nil {
+	if err := cap.Requires(PermissionRead, "/admin/user"); err != nil {
 		return nil, err
 	}
 
@@ -50,7 +50,7 @@ func GetUser(ctx context.Context, tx storage.ReadTx, id storage.UserID) (*User, 
 		return nil, fmt.Errorf("get user: err=%w", err)
 	}
 
-	if err := cap.RequireRead(adminUserResource(id)); err != nil {
+	if err := cap.Requires(PermissionRead, adminUserResource(id)); err != nil {
 		return nil, err
 	}
 
@@ -68,7 +68,7 @@ func updateUser(ctx context.Context, tx storage.WriteTx, data User) error {
 		return fmt.Errorf("update user: err=%w", err)
 	}
 
-	if err := cap.RequireWrite(adminUserResource(data.ID)); err != nil {
+	if err := cap.Requires(PermissionWrite, adminUserResource(data.ID)); err != nil {
 		return fmt.Errorf("update user: err=%w", err)
 	}
 

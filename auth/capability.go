@@ -65,6 +65,21 @@ const (
 	PermissionOwner
 )
 
+func (p Permission) String() string {
+	switch p {
+	case 0:
+		return "none"
+	case 1:
+		return "read"
+	case 2:
+		return "write"
+	case 3:
+		return "owner"
+	}
+
+	panic(fmt.Errorf("unknown permission: permission=%d", p))
+}
+
 type Status uint
 
 const (
@@ -194,22 +209,25 @@ func (s Scopes) Add(perm Permission, res Resource) {
 	s[res] = perm
 }
 
-// TODO: Resources should support segment wildcards and path wildcards:
-// /user/* - any user
-// /user/:id/** - everything of that user
 func prefixSearch(s Scopes, target Resource) *Permission {
 	for res, perm := range s {
-		str := strings.TrimSuffix(string(res), "/*")
-		// Nothing trimmed, so no wildcard scope.
-		if len(res) == len(str) {
-			continue
-		}
-
-		if strings.HasPrefix(string(target), str) {
-			parts := strings.SplitAfterN(string(target), str, 2)
-			if len(parts) == 2 && (len(parts[1]) == 0 || parts[1][0] == '/') {
+		if strings.HasSuffix(string(res), "/*") {
+			// Is it a segment wildcard match?
+			resPrefix := strings.TrimSuffix(string(res), "/*") + "/"
+			targetTail := strings.TrimPrefix(string(target), resPrefix)
+			if !strings.Contains(targetTail, "/") {
 				return &perm
 			}
+		} else if strings.HasSuffix(string(res), "/**") {
+			// Is it a path wildcard match?
+			resPrefix := strings.TrimSuffix(string(res), "/**") + "/"
+			targetTail := strings.TrimPrefix(string(target), resPrefix)
+			if strings.HasPrefix(string(target), resPrefix) && targetTail != "" {
+				return &perm
+			}
+		} else if res == target {
+			// Is it a exact match?
+			return &perm
 		}
 	}
 
@@ -267,30 +285,14 @@ type CapabilityCtx struct {
 	Scopes Scopes
 }
 
-func (c *CapabilityCtx) RequireRead(res Resource) error {
+func (c *CapabilityCtx) Requires(p Permission, res Resource) error {
 	perm := c.Scopes.permissionFor(res)
-	if perm != nil {
-		switch *perm {
-		case PermissionRead, PermissionWrite, PermissionOwner:
-			return nil
-		}
+	if perm == nil || p < *perm {
+		return fmt.Errorf("requires %q scope: resource=%q capability=%q err=%w",
+			p, res, c.Hash, ErrUnautorized)
 	}
 
-	return fmt.Errorf("requires read scope: resource=%q capability=%q err=%w",
-		res, c.Hash, ErrUnautorized)
-}
-
-func (c *CapabilityCtx) RequireWrite(res Resource) error {
-	perm := c.Scopes.permissionFor(res)
-	if perm != nil {
-		switch *perm {
-		case PermissionWrite, PermissionOwner:
-			return nil
-		}
-	}
-
-	return fmt.Errorf("requires write scope: resource=%q capability=%q err=%w",
-		res, c.Hash, ErrUnautorized)
+	return nil
 }
 
 func hash(id CapabilityID) CapabilityHash {
@@ -376,7 +378,7 @@ func IssueCapability(ctx context.Context, tx storage.WriteTx, user User, scopes 
 	}
 
 	// TODO: Can users widen their capabilities with that?
-	if err := cap.RequireWrite(userResource(user.ID)); err != nil {
+	if err := cap.Requires(PermissionWrite, userResource(user.ID)); err != nil {
 		return CapabilityID{}, nil, err
 	}
 

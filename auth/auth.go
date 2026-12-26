@@ -134,7 +134,7 @@ func findUserByEmail(ctx context.Context, tx storage.ReadTx, email mail.Address)
 		return nil, fmt.Errorf("find user by E-mail: err=%w", err)
 	}
 
-	if err := cap.RequireRead(userEmailResource(email)); err != nil {
+	if err := cap.Requires(PermissionRead, userEmailResource(email)); err != nil {
 		return nil, err
 	}
 
@@ -165,7 +165,7 @@ func createUser(ctx context.Context, tx storage.WriteTx,
 		return nil, fmt.Errorf("create user: err=%w", err)
 	}
 
-	if err := cap.RequireWrite("/admin/user"); err != nil {
+	if err := cap.Requires(PermissionWrite, "/admin/user"); err != nil {
 		return nil, err
 	}
 
@@ -225,7 +225,7 @@ func (s *Service) invite(ctx context.Context, tx storage.WriteTx, email mail.Add
 		return fmt.Errorf("invite: err=%w", err)
 	}
 
-	if err := cap.RequireWrite("/admin/user"); err != nil {
+	if err := cap.Requires(PermissionWrite, "/admin/user"); err != nil {
 		return err
 	}
 
@@ -274,7 +274,7 @@ func (s *Service) login(ctx context.Context, tx storage.WriteTx,
 		return CapabilityID{}, nil, fmt.Errorf("login: err=%w", err)
 	}
 
-	if err := cap.RequireWrite(userEmailResource(email, "login")); err != nil {
+	if err := cap.Requires(PermissionWrite, userEmailResource(email, "login")); err != nil {
 		return CapabilityID{}, nil, err
 	}
 
@@ -347,7 +347,7 @@ func (s *Service) logout(ctx context.Context, tx storage.WriteTx,
 		return fmt.Errorf("logout: err=%w", err)
 	}
 
-	if err := cap.RequireWrite(userResource(id, "logout")); err != nil {
+	if err := cap.Requires(PermissionWrite, userResource(id, "logout")); err != nil {
 		return err
 	}
 
@@ -440,7 +440,7 @@ func (s *Service) Middleware() func(next http.Handler) http.Handler {
 				return
 			}
 
-			if err := capCtx.RequireRead(Resource(r.URL.Path)); err != nil {
+			if err := capCtx.Requires(PermissionRead, Resource(r.URL.Path)); err != nil {
 				log.Printf("missing read permissions: ID=%q, resource=%q, err=%v",
 					capID, r.URL.String(), err)
 				http.Redirect(w, r, "/error/forbidden", http.StatusSeeOther)

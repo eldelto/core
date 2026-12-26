@@ -43,29 +43,45 @@ func TestStatusParsing(t *testing.T) {
 
 // Resources
 
-func resourceSegment() *rapid.Generator[string] {
+func generateResourceSegment() *rapid.Generator[string] {
 	return rapid.OneOf(
 		rapid.StringMatching(`[A-z]+`),
 		rapid.StringMatching(`\.[A-z]+`),
 	)
 }
 
-func invalidResourceSegment() *rapid.Generator[string] {
+func generateInvalidResourceSegment() *rapid.Generator[string] {
 	return rapid.OneOf(
 		rapid.StringMatching(`\*+`),
+		rapid.StringMatching(`(\.\.)`),
 	)
+}
+
+func generateResourceSegments() *rapid.Generator[[]string] {
+	return rapid.Custom(func(t *rapid.T) []string {
+		segmentCount := rapid.UintRange(1, 100).Draw(t, "resource segment count")
+		segments := make([]string, segmentCount)
+		for i := range segments {
+			segments[i] = generateResourceSegment().Draw(t, "resource segment")
+		}
+
+		return segments
+	})
+}
+
+func generateResourceWithoutWildcards() *rapid.Generator[Resource] {
+	return rapid.Custom(func(t *rapid.T) Resource {
+		segments := generateResourceSegments().Draw(t, "resource segments")
+		resource := NewResource(segments...)
+		return resource
+	})
 }
 
 func generateResource() *rapid.Generator[Resource] {
 	return rapid.Custom(func(t *rapid.T) Resource {
-		segmentCount := rapid.UintRange(1, 100).Draw(t, "resource segment count")
-		segments := make([]string, segmentCount)
-		for i := range segments {
-			segments[i] = resourceSegment().Draw(t, "resource segment")
-		}
-
+		segments := generateResourceSegments().Draw(t, "resource segments")
 		if len(segments) > 1 {
-			segments[segmentCount-1] = rapid.StringMatching(`\*?\*?`).Draw(t, "resource last part")
+			segments[len(segments)-1] = rapid.StringMatching(`\*?\*?`).Draw(t, "resource last part")
 		}
 
 		resource := NewResource(segments...)
@@ -100,9 +116,9 @@ func TestInvalidResource(t *testing.T) {
 		if len(segments) > 0 {
 			for i := range segments {
 				if i == invalidSegment {
-					segments[i] = invalidResourceSegment().Draw(t, "invalid resource segment")
+					segments[i] = generateInvalidResourceSegment().Draw(t, "invalid resource segment")
 				} else {
-					segments[i] = resourceSegment().Draw(t, "resource segment")
+					segments[i] = generateResourceSegment().Draw(t, "resource segment")
 				}
 			}
 		}
@@ -137,92 +153,135 @@ func generateScopes() *rapid.Generator[Scopes] {
 	})
 }
 
+func TestRequires_AlwaysMatches(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		perm := generatePermission().Draw(t, "permission")
+		resource := generateResource().Draw(t, "scope resource")
+		scopes := Scopes{}
+
+		scopes.Add(perm, resource)
+		cap := CapabilityCtx{Scopes: scopes}
+
+		err := cap.Requires(perm, resource)
+		AssertNoError(t, err, "permission check")
+	})
+}
+
+func TestRequires_NeverMatches(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		perm := generatePermission().Draw(t, "permission")
+		resource := generateResourceWithoutWildcards().Draw(t, "scope resource")
+		scopes := Scopes{}
+
+		var otherResource Resource
+		for {
+			otherResource = generateResource().Draw(t, "other resource")
+			if resource != otherResource {
+				break
+			}
+		}
+
+		scopes.Add(perm, resource)
+		cap := CapabilityCtx{Scopes: scopes}
+
+		err := cap.Requires(perm, otherResource)
+		AssertError(t, err, "permission check")
+	})
+}
+
+func TestRequires_SegmentWildcardAlwaysMatches(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		perm := generatePermission().Draw(t, "permission")
+		baseResource := generateResourceWithoutWildcards().Draw(t, "base resource")
+		resource := baseResource.JoinPath("*")
+		t.Logf("resource: %q", resource)
+
+		scopes := Scopes{}
+		scopes.Add(perm, resource)
+
+		cap := CapabilityCtx{Scopes: scopes}
+
+		segment := generateResourceSegment().Draw(t, "other resource segment")
+		otherResource := baseResource.JoinPath(segment)
+		t.Logf("other resource: %q", otherResource)
+
+		err := cap.Requires(perm, otherResource)
+		AssertNoError(t, err, "permission check")
+	})
+}
+
+func TestRequires_SegmentWildcardNeverMatches(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		perm := generatePermission().Draw(t, "permission")
+		baseResource := generateResourceWithoutWildcards().Draw(t, "base resource")
+		resource := baseResource.JoinPath("*")
+		t.Logf("resource: %q", resource)
+
+		scopes := Scopes{}
+		scopes.Add(perm, resource)
+
+		cap := CapabilityCtx{Scopes: scopes}
+
+		segment := generateResourceSegment().Draw(t, "other resource segment")
+		otherResource := baseResource.JoinPath("other", segment)
+		t.Logf("other resource: %q", otherResource)
+
+		err := cap.Requires(perm, otherResource)
+		AssertError(t, err, "permission check")
+	})
+}
+
+func TestRequires_PathWildcardAlwaysMatches(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		perm := generatePermission().Draw(t, "permission")
+		baseResource := generateResourceWithoutWildcards().Draw(t, "base resource")
+		resource := baseResource.JoinPath("**")
+		t.Logf("resource: %q", resource)
+
+		scopes := Scopes{}
+		scopes.Add(perm, resource)
+
+		cap := CapabilityCtx{Scopes: scopes}
+
+		path := generateResource().Draw(t, "other resource path")
+		otherResource := baseResource.JoinPath(string(path))
+		t.Logf("other resource: %q", otherResource)
+
+		err := cap.Requires(perm, otherResource)
+		AssertNoError(t, err, "permission check")
+	})
+}
+
+func TestRequires_PathWildcardNeverMatches(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		perm := generatePermission().Draw(t, "permission")
+		baseResource := generateResourceWithoutWildcards().Draw(t, "base resource")
+		resource := baseResource.JoinPath("**")
+		t.Logf("resource: %q", resource)
+
+		scopes := Scopes{}
+		scopes.Add(perm, resource)
+
+		cap := CapabilityCtx{Scopes: scopes}
+
+		var otherResource Resource
+		for {
+			otherResource = generateResource().Draw(t, "other resource")
+			if !strings.HasPrefix(string(otherResource), string(baseResource)) {
+				break
+			}
+		}
+		t.Logf("other resource: %q", otherResource)
+
+		err := cap.Requires(perm, otherResource)
+		AssertError(t, err, "permission check")
+	})
+}
+
 // Capabilities
-// - always have a user
-// - Read does not match Write or Owner
-// - Write matches Read but not Owner
-// - Owner matches Read and Write
-// - match concrete paths with the required permission
-// - match wildcard segments '*' with permissions
-// - match wildcard paths '**' with permissions
 // - must not match retired or expired capabilities
 // - Set & FromContext return the same capability
 // - Issue
 // - IssueShortLived
 // - Revoke
 // - AsServiceUser
-
-func TestRequireRead_ExactMatch(t *testing.T) {
-	rapid.Check(t, func(t *rapid.T) {
-		sourceScopes := generateScopes().Draw(t, "scopes")
-		resource := generateResource().Draw(t, "resource")
-
-		scopes := Scopes{}
-		for res, perm := range sourceScopes {
-			if strings.HasSuffix(string(res), "*") {
-				continue
-			}
-			scopes[res] = perm
-		}
-		cap := CapabilityCtx{Scopes: scopes}
-
-		err := cap.RequireRead(resource)
-		if perm, ok := scopes[resource]; ok && perm != PermissionNone {
-			AssertNoError(t, err, "reading is allowed")
-		} else {
-			AssertError(t, err, "reading is not allowed")
-		}
-	})
-}
-
-func TestRequireRead_PrefixMatch(t *testing.T) {
-	rapid.Check(t, func(t *rapid.T) {
-		base := "/base"
-		resource := Resource(
-			base + strings.TrimRight(string(generateResource().Draw(t, "suffix")), "*"))
-
-		matchScopes := Scopes{}
-		matchScopes.Add(PermissionRead, NewResource(base, "*"))
-		cap := CapabilityCtx{Scopes: matchScopes}
-		AssertNoError(t, cap.RequireRead(resource), "match wildcard")
-
-		// Other resource base
-		failScopes := Scopes{}
-		failScopes.Add(PermissionRead, NewResource("/other",
-			string(generateResource().Draw(t, "fail prefix"))))
-		cap = CapabilityCtx{Scopes: failScopes}
-		AssertError(t, cap.RequireRead(resource), "not match wildcard")
-
-		// Shorter resource base
-		len := rapid.IntRange(2, len(base)-1).Draw(t, "base slice")
-		shortBase := base[:len]
-		failScopes = Scopes{}
-		failScopes.Add(PermissionRead, NewResource(shortBase, "*"))
-		cap = CapabilityCtx{Scopes: failScopes}
-		AssertError(t, cap.RequireRead(resource), "not match partial base")
-	})
-}
-
-func TestRequireWrite_ExactMatch(t *testing.T) {
-	rapid.Check(t, func(t *rapid.T) {
-		sourceScopes := generateScopes().Draw(t, "scopes")
-		resource := generateResource().Draw(t, "resource")
-
-		scopes := Scopes{}
-		for res, perm := range sourceScopes {
-			if strings.HasSuffix(string(res), "*") {
-				continue
-			}
-			scopes[res] = perm
-		}
-		cap := CapabilityCtx{Scopes: scopes}
-
-		err := cap.RequireWrite(resource)
-		if perm, ok := scopes[resource]; ok &&
-			(perm == PermissionWrite || perm == PermissionOwner) {
-			AssertNoError(t, err, "reading is allowed")
-		} else {
-			AssertError(t, err, "reading is not allowed")
-		}
-	})
-}
