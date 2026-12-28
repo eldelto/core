@@ -13,7 +13,7 @@ import (
 	"github.com/eldelto/core/storage"
 	"github.com/eldelto/core/validate"
 	"github.com/google/uuid"
-	"github.com/hashicorp/golang-lru/v2"
+	lru "github.com/hashicorp/golang-lru/v2"
 	"golang.org/x/crypto/argon2"
 )
 
@@ -125,8 +125,9 @@ const (
 )
 
 var (
-	ErrUnauthenticated = errors.New("no authentication found")
-	ErrUnautorized     = errors.New("unauthorized")
+	ErrUnauthenticated  = errors.New("no authentication found")
+	ErrUnautorized      = errors.New("unauthorized")
+	ErrInvalidShortCode = errors.New("invalid short code")
 )
 
 // TODO: Move to user
@@ -287,7 +288,7 @@ type CapabilityCtx struct {
 
 func (c *CapabilityCtx) Requires(p Permission, res Resource) error {
 	perm := c.Scopes.permissionFor(res)
-	if perm == nil || p < *perm {
+	if perm == nil || p > *perm {
 		return fmt.Errorf("requires %q scope: resource=%q capability=%q err=%w",
 			p, res, c.Hash, ErrUnautorized)
 	}
@@ -454,16 +455,19 @@ func IssueShortLivedCapability(ctx context.Context, tx storage.WriteTx, user Use
 func findCapabilityByShortCode(tx storage.ReadTx, code string) (*Capability, error) {
 	mapping, err := storage.Load[shortCodeCapability](tx, shortCodeBucket, []byte(code))
 	if err != nil {
-		return nil, fmt.Errorf("find short code mapping: err=%w", err)
+		return nil, fmt.Errorf("find short code mapping: err=%w %w",
+			err, ErrInvalidShortCode)
 	}
 
 	cap, err := storage.Load[*Capability](tx, capabilityBucket, mapping.Hash)
 	if err != nil {
-		return nil, fmt.Errorf("find by capability: err=%w", err)
+		return nil, fmt.Errorf("find by capability: err=%w %w",
+			err, ErrInvalidShortCode)
 	}
 
 	if !cap.Valid() {
-		return nil, fmt.Errorf("capability expired: err=%w", storage.ErrNotFound)
+		return nil, fmt.Errorf("capability expired: err=%w",
+			ErrInvalidShortCode)
 	}
 
 	return cap, nil

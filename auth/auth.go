@@ -201,14 +201,16 @@ func createUserScopes(u *User) Scopes {
 	scopes := Scopes{}
 	switch u.Role {
 	case RoleUser:
-		scopes.Add(PermissionOwner, NewResource("user", u.ID.String(), "*"))
-		scopes.Add(PermissionOwner, NewResource("user", "me"))
+		scopes.Add(PermissionOwner, NewResource("user", u.ID.String()))
+		scopes.Add(PermissionOwner, NewResource("user", u.ID.String(), "**"))
+		scopes.Add(PermissionRead, NewResource("user", "me"))
 
 	case RoleAdmin:
-		scopes.Add(PermissionOwner, NewResource("user", u.ID.String(), "*"))
-		scopes.Add(PermissionOwner, NewResource("user", "me"))
+		scopes.Add(PermissionOwner, NewResource("user", u.ID.String()))
+		scopes.Add(PermissionOwner, NewResource("user", u.ID.String(), "**"))
+		scopes.Add(PermissionRead, NewResource("user", "me"))
 		scopes.Add(PermissionWrite, NewResource("admin", "user"))
-		scopes.Add(PermissionWrite, NewResource("admin", "user", "*"))
+		scopes.Add(PermissionWrite, NewResource("admin", "user", "**"))
 	}
 
 	return scopes
@@ -219,6 +221,7 @@ type inviteData struct {
 	URL    *url.URL
 }
 
+// TODO: Move to user service?
 func (s *Service) invite(ctx context.Context, tx storage.WriteTx, email mail.Address) error {
 	cap, err := FromContext(ctx)
 	if err != nil {
@@ -254,7 +257,6 @@ func (s *Service) ensureActive(ctx context.Context, tx storage.WriteTx, u *User)
 
 func (s *Service) login(ctx context.Context, tx storage.WriteTx,
 	email mail.Address, shortCode string) (CapabilityID, *Capability, error) {
-	// TODO: Revoke capability on first use
 	capability, err := findCapabilityByShortCode(tx, shortCode)
 	if err != nil {
 		return CapabilityID{}, nil, err

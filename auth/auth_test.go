@@ -200,10 +200,11 @@ func TestLogin(t *testing.T) {
 		AssertEquals(t, serviceUser.ID, cap.CreatedByID, "creator IDs match")
 
 		scopes = Scopes{}
-		scopes.Add(PermissionOwner, NewResource("user", user.ID.String(), "*"))
-		scopes.Add(PermissionOwner, NewResource("user", "me"))
+		scopes.Add(PermissionOwner, NewResource("user", user.ID.String()))
+		scopes.Add(PermissionOwner, NewResource("user", user.ID.String(), "**"))
+		scopes.Add(PermissionRead, NewResource("user", "me"))
 		scopes.Add(PermissionWrite, NewResource("admin", "user"))
-		scopes.Add(PermissionWrite, NewResource("admin", "user", "*"))
+		scopes.Add(PermissionWrite, NewResource("admin", "user", "**"))
 		AssertEquals(t, scopes, cap.Scopes, "scopes match")
 		AssertEquals(t, true, cap.Valid(), "capability is valid")
 

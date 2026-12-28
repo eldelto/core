@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"errors"
+	"io"
 	"net/http"
 	"net/mail"
 
@@ -98,11 +100,30 @@ func verify(service *Service) web.Handler {
 				mail.Address(form.Email), form.Code)
 			return err
 		})
+		switch {
+		case errors.Is(err, ErrInvalidShortCode):
+			w.WriteHeader(http.StatusBadRequest)
+			_, err := io.WriteString(w, "Invalid short code")
+			return err
+		case err != nil:
+			return err
+		}
+
+		// TODO: Refactor to function?
+		service.setCapabilityCookie(w, capID, *cap)
+		err = service.store.Read(func(tx storage.ReadTx) error {
+			ctx, err := Set(r.Context(), tx, cap)
+			if err != nil {
+				return err
+			}
+
+			r = r.Clone(ctx)
+			return nil
+		})
 		if err != nil {
 			return err
 		}
 
-		service.setCapabilityCookie(w, capID, *cap)
 		return redirectAfterLogin(service, w, r, cap.UserID)
 	}
 }

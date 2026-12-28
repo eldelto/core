@@ -278,7 +278,9 @@ func TestRequires_PathWildcardNeverMatches(t *testing.T) {
 	})
 }
 
+// TODO:
 // Capabilities
+// - match proper permissions
 // - must not match retired or expired capabilities
 // - Set & FromContext return the same capability
 // - Issue
