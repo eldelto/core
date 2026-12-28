@@ -129,11 +129,7 @@ func userEmailResource(email mail.Address, parts ...string) Resource {
 }
 
 func findUserByEmail(ctx context.Context, tx storage.ReadTx, email mail.Address) (*User, error) {
-	cap, err := FromContext(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("find user by E-mail: err=%w", err)
-	}
-
+	cap := FromContext(ctx)
 	if err := cap.Requires(PermissionRead, userEmailResource(email)); err != nil {
 		return nil, err
 	}
@@ -160,11 +156,7 @@ func determineUserRole(tx storage.ReadTx) (Role, error) {
 
 func createUser(ctx context.Context, tx storage.WriteTx,
 	email mail.Address) (*User, error) {
-	cap, err := FromContext(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("create user: err=%w", err)
-	}
-
+	cap := FromContext(ctx)
 	if err := cap.Requires(PermissionWrite, "/admin/user"); err != nil {
 		return nil, err
 	}
@@ -223,11 +215,7 @@ type inviteData struct {
 
 // TODO: Move to user service?
 func (s *Service) invite(ctx context.Context, tx storage.WriteTx, email mail.Address) error {
-	cap, err := FromContext(ctx)
-	if err != nil {
-		return fmt.Errorf("invite: err=%w", err)
-	}
-
+	cap := FromContext(ctx)
 	if err := cap.Requires(PermissionWrite, "/admin/user"); err != nil {
 		return err
 	}
@@ -271,10 +259,7 @@ func (s *Service) login(ctx context.Context, tx storage.WriteTx,
 		return CapabilityID{}, nil, err
 	}
 
-	cap, err := FromContext(ctx)
-	if err != nil {
-		return CapabilityID{}, nil, fmt.Errorf("login: err=%w", err)
-	}
+	cap := FromContext(ctx)
 
 	if err := cap.Requires(PermissionWrite, userEmailResource(email, "login")); err != nil {
 		return CapabilityID{}, nil, err
@@ -344,11 +329,7 @@ func revokeAllUserCapabilities(tx storage.WriteTx, user User) error {
 
 func (s *Service) logout(ctx context.Context, tx storage.WriteTx,
 	id storage.UserID) error {
-	cap, err := FromContext(ctx)
-	if err != nil {
-		return fmt.Errorf("logout: err=%w", err)
-	}
-
+	cap := FromContext(ctx)
 	if err := cap.Requires(PermissionWrite, userResource(id, "logout")); err != nil {
 		return err
 	}
@@ -357,10 +338,7 @@ func (s *Service) logout(ctx context.Context, tx storage.WriteTx,
 }
 
 func (s *Service) LoginRedirect(ctx context.Context) string {
-	cap, err := FromContext(ctx)
-	if err != nil {
-		return s.config.LoginPath
-	}
+	cap := FromContext(ctx)
 
 	f := s.config.LoginRedirect
 	if f == nil {
@@ -434,14 +412,7 @@ func (s *Service) Middleware() func(next http.Handler) http.Handler {
 				return
 			}
 
-			capCtx, err := FromContext(ctx)
-			if err != nil {
-				log.Printf("retrieve capability context: ID=%q, resource=%q, err=%v",
-					capID, r.URL.String(), err)
-				redirectToLogin(w, r, s.config.LoginPath)
-				return
-			}
-
+			capCtx := FromContext(ctx)
 			if err := capCtx.Requires(PermissionRead, Resource(r.URL.Path)); err != nil {
 				log.Printf("missing read permissions: ID=%q, resource=%q, err=%v",
 					capID, r.URL.String(), err)

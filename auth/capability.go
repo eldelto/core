@@ -355,28 +355,23 @@ func Set(ctx context.Context, tx storage.ReadTx,
 	return set(ctx, *user, capability)
 }
 
-func FromContext(ctx context.Context) (CapabilityCtx, error) {
+func FromContext(ctx context.Context) CapabilityCtx {
 	value := ctx.Value(AuthCtxKey)
 	if value == nil {
-		return CapabilityCtx{}, ErrUnauthenticated
+		panic("no capability in context")
 	}
 
 	capability, ok := value.(CapabilityCtx)
 	if !ok {
-		return CapabilityCtx{}, fmt.Errorf("failed to cast '%v' to type CapabilityCtx: %w",
-			value, ErrUnauthenticated)
+		panic(fmt.Errorf("failed to cast '%v' to type CapabilityCtx", value))
 	}
 
-	return capability, nil
+	return capability
 }
 
 func IssueCapability(ctx context.Context, tx storage.WriteTx, user User, scopes Scopes,
 	validFor time.Duration) (CapabilityID, *Capability, error) {
-	cap, err := FromContext(ctx)
-	if err != nil {
-		err = fmt.Errorf("issue capability: err=%w", err)
-		return CapabilityID{}, nil, err
-	}
+	cap := FromContext(ctx)
 
 	// TODO: Can users widen their capabilities with that?
 	if err := cap.Requires(PermissionWrite, userResource(user.ID)); err != nil {

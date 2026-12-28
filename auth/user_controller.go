@@ -26,9 +26,8 @@ func getMeHandler(service *Service) web.Handler {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		var user *User
 		err := service.store.Read(func(tx storage.ReadTx) error {
-			u, err := Me(r.Context(), tx)
-			user = u
-			return err
+			user = Me(r.Context(), tx)
+			return nil
 		})
 		if err != nil {
 			return err

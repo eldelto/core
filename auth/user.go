@@ -18,11 +18,7 @@ func adminUserResource(id storage.UserID, parts ...string) Resource {
 }
 
 func ListUsers(ctx context.Context, tx storage.ReadTx) ([]*User, error) {
-	cap, err := FromContext(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list users: err=%w", err)
-	}
-
+	cap := FromContext(ctx)
 	if err := cap.Requires(PermissionRead, "/admin/user"); err != nil {
 		return nil, err
 	}
@@ -35,21 +31,13 @@ func ListUsers(ctx context.Context, tx storage.ReadTx) ([]*User, error) {
 	return users, nil
 }
 
-func Me(ctx context.Context, tx storage.ReadTx) (*User, error) {
-	cap, err := FromContext(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("get user: err=%w", err)
-	}
-
-	return &cap.User, err
+func Me(ctx context.Context, tx storage.ReadTx) *User {
+	cap := FromContext(ctx)
+	return &cap.User
 }
 
 func GetUser(ctx context.Context, tx storage.ReadTx, id storage.UserID) (*User, error) {
-	cap, err := FromContext(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("get user: err=%w", err)
-	}
-
+	cap := FromContext(ctx)
 	if err := cap.Requires(PermissionRead, adminUserResource(id)); err != nil {
 		return nil, err
 	}
@@ -63,16 +51,12 @@ func GetUser(ctx context.Context, tx storage.ReadTx, id storage.UserID) (*User, 
 }
 
 func updateUser(ctx context.Context, tx storage.WriteTx, data User) error {
-	cap, err := FromContext(ctx)
-	if err != nil {
-		return fmt.Errorf("update user: err=%w", err)
-	}
-
+	cap := FromContext(ctx)
 	if err := cap.Requires(PermissionWrite, adminUserResource(data.ID)); err != nil {
 		return fmt.Errorf("update user: err=%w", err)
 	}
 
-	err = storage.Store[*User](tx, userBucket, &data, cap.User.ID)
+	err := storage.Store[*User](tx, userBucket, &data, cap.User.ID)
 	if err != nil {
 		return fmt.Errorf("update user: err=%w", err)
 	}

@@ -162,12 +162,41 @@ func TestRequires_AlwaysMatches(t *testing.T) {
 		scopes.Add(perm, resource)
 		cap := CapabilityCtx{Scopes: scopes}
 
-		err := cap.Requires(perm, resource)
+		var requiredPerm Permission
+		for {
+			requiredPerm = generatePermission().Draw(t, "permission")
+			if requiredPerm <= perm {
+				break
+			}
+		}
+
+		err := cap.Requires(requiredPerm, resource)
 		AssertNoError(t, err, "permission check")
 	})
 }
 
-func TestRequires_NeverMatches(t *testing.T) {
+func TestRequires_NeverMatchesPermission(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		requiredPerm := PermissionWrite
+		resource := generateResource().Draw(t, "scope resource")
+		scopes := Scopes{}
+
+		var perm Permission
+		for {
+			perm = generatePermission().Draw(t, "permission")
+			if requiredPerm > perm {
+				break
+			}
+		}
+		scopes.Add(perm, resource)
+		cap := CapabilityCtx{Scopes: scopes}
+
+		err := cap.Requires(requiredPerm, resource)
+		AssertError(t, err, "permission check")
+	})
+}
+
+func TestRequires_NeverMatchesResource(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		perm := generatePermission().Draw(t, "permission")
 		resource := generateResourceWithoutWildcards().Draw(t, "scope resource")
@@ -280,10 +309,9 @@ func TestRequires_PathWildcardNeverMatches(t *testing.T) {
 
 // TODO:
 // Capabilities
-// - match proper permissions
-// - must not match retired or expired capabilities
 // - Set & FromContext return the same capability
 // - Issue
 // - IssueShortLived
 // - Revoke
 // - AsServiceUser
+// - must not match retired or expired capabilities (needs to be tested via the middleware?)
