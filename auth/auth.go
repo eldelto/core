@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"html/template"
 	"log"
@@ -73,6 +74,11 @@ func NewService(config Config, store *storage.Storage,
 			validate.BeforeCommit(shortCodeCapability{}),
 		},
 	})
+
+	// Defaults
+	if config.LoginPath == "" {
+		config.LoginPath = "/auth/login"
+	}
 
 	return &Service{
 		config:            config,
@@ -146,8 +152,6 @@ func determineUserRole(tx storage.ReadTx) (Role, error) {
 		return 0, err
 	}
 
-	fmt.Printf("count=%d\n", count)
-
 	if count == 0 {
 		return RoleAdmin, nil
 	}
@@ -162,8 +166,11 @@ func createUser(ctx context.Context, tx storage.WriteTx,
 	}
 
 	user, err := findUserByEmail(ctx, tx, email)
-	if err == nil {
+	switch {
+	case err == nil:
 		return user, nil
+	case !errors.Is(err, storage.ErrNotFound):
+		return nil, err
 	}
 
 	id, err := uuid.NewRandom()
@@ -182,7 +189,7 @@ func createUser(ctx context.Context, tx storage.WriteTx,
 		Role:  role,
 	}
 
-	if err := storage.Store(tx, userBucket, user, user.ID); err != nil {
+	if err := storage.Store(tx, userBucket, user, cap.User.ID); err != nil {
 		return nil, fmt.Errorf("create user: err=%w", err)
 	}
 
@@ -413,7 +420,7 @@ func (s *Service) Middleware() func(next http.Handler) http.Handler {
 			}
 
 			capCtx := FromContext(ctx)
-			if err := capCtx.Requires(PermissionRead, Resource(r.URL.Path)); err != nil {
+			if err := capCtx.Requires(PermissionRead, NewResource(r.URL.Path)); err != nil {
 				log.Printf("missing read permissions: ID=%q, resource=%q, err=%v",
 					capID, r.URL.String(), err)
 				http.Redirect(w, r, "/error/forbidden", http.StatusSeeOther)

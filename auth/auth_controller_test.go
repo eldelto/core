@@ -18,7 +18,7 @@ import (
 )
 
 func setupControllerTest(t *testing.T) (*HttpClient, *Service, *web.StubMailer) {
-	path := filepath.Join(os.TempDir(), "db")
+	path := filepath.Join(os.TempDir(), "auth-test.db")
 	store := storage.Require(t.Context(), path)
 	t.Cleanup(func() { store.Close() })
 
@@ -53,7 +53,7 @@ func setupControllerTest(t *testing.T) (*HttpClient, *Service, *web.StubMailer) 
 	return client, service, mailer
 }
 
-func createUserAsAdmin(t *testing.T, tx storage.WriteTx, rawEmail string) {
+func createUserAsAdmin(t TI, tx storage.WriteTx, rawEmail string) *User {
 	t.Helper()
 
 	email, err := mail.ParseAddress(rawEmail)
@@ -63,12 +63,28 @@ func createUserAsAdmin(t *testing.T, tx storage.WriteTx, rawEmail string) {
 
 	scopes := Scopes{}
 	scopes.Add(PermissionWrite, "/admin/user")
+	scopes.Add(PermissionWrite, "/user/*")
 
+	var user *User
 	err = AsServiceUser(scopes, func(ctx context.Context) error {
-		_, err := createUser(ctx, tx, *email)
+		u, err := createUser(ctx, tx, *email)
+		user = u
 		return err
 	})
 	AssertNoError(t, err, "create user")
+
+	return user
+}
+
+func extractCodeFromEmail(content string) *string {
+	r := regexp.MustCompile(`<h2>([^<>]+)</h2>`)
+
+	matches := r.FindStringSubmatch(content)
+	if len(matches) != 2 {
+		return nil
+	}
+
+	return &matches[1]
 }
 
 func TestLoginFlow_Success(t *testing.T) {
@@ -105,14 +121,12 @@ func TestLoginFlow_Success(t *testing.T) {
 	mails := mailer.SentMails
 	AssertEquals(t, 1, len(mails), "E-mail count during login")
 
-	r := regexp.MustCompile(`<h2>([^<>]+)</h2>`)
-	matches := r.FindStringSubmatch(mails[0].Content)
-	AssertEquals(t, 2, len(matches), "E-mail short code")
-	code := matches[1]
+	code := extractCodeFromEmail(mails[0].Content)
+	AssertNotNil(t, code, "E-mail short code")
 
 	data = map[string][]string{
 		"verifyForm.Email": {email},
-		"verifyForm.Code":  {code},
+		"verifyForm.Code":  {*code},
 	}
 
 	res = client.POST("/auth/verify", data)
@@ -235,14 +249,12 @@ func TestLoginFlow_WrongEmail(t *testing.T) {
 	mails := mailer.SentMails
 	AssertEquals(t, 1, len(mails), "E-mail count during login")
 
-	r := regexp.MustCompile(`<h2>([^<>]+)</h2>`)
-	matches := r.FindStringSubmatch(mails[0].Content)
-	AssertEquals(t, 2, len(matches), "E-mail short code")
-	code := matches[1]
+	code := extractCodeFromEmail(mails[0].Content)
+	AssertNotNil(t, code, "E-mail short code")
 
 	data = map[string][]string{
 		"verifyForm.Email": {"wrong@thy.computer"},
-		"verifyForm.Code":  {code},
+		"verifyForm.Code":  {*code},
 	}
 
 	res = client.POST("/auth/verify", data)

@@ -149,15 +149,10 @@ func TestLogin(t *testing.T) {
 
 		ctx := fakeCapability(context.Background(), Scopes{})
 
-		scopes := Scopes{}
-		scopes.Add(PermissionWrite, "/admin/user")
-		err = AsServiceUser(scopes, func(ctx context.Context) error {
-			return store.Write(func(tx storage.WriteTx) error {
-				_, err := createUser(ctx, tx, email)
-				return err
-			})
+		service.store.Write(func(tx storage.WriteTx) error {
+			createUserAsAdmin(t, tx, email.Address)
+			return nil
 		})
-		AssertNoError(t, err, "create user")
 
 		err = store.Write(func(tx storage.WriteTx) error {
 			return service.sendMagicLink(ctx, tx, email)
@@ -180,7 +175,7 @@ func TestLogin(t *testing.T) {
 		AssertNoError(t, err, "login")
 
 		// Find user with E-mail
-		scopes = Scopes{}
+		scopes := Scopes{}
 		scopes.Add(PermissionRead, "/admin/user")
 		ctx = fakeCapability(context.Background(), scopes)
 

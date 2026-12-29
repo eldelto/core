@@ -9,7 +9,6 @@ import (
 	"testing"
 )
 
-
 type HttpClient struct {
 	server *httptest.Server
 	client *http.Client
