@@ -4,11 +4,13 @@
 
 {{range .BudgetPots}}
 <div class="budgetPot">
+  <a href="budgetPot/{{.CategoryName}}">
   <div>
 	<h2>{{.CategoryName}}</h2>
 	<label>{{.Spent}}/{{.Budget}}</label>
   </div>
   <progress value="{{.Spent}}" max="{{.Budget}}"></progress>
+</a> 
 </div>
 {{end}}
 

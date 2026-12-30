@@ -15,8 +15,8 @@ type Mailer interface {
 }
 
 type StubMail struct {
-	From    string
-	To      string
+	From    mail.Address
+	To      mail.Address
 	Content string
 }
 
@@ -46,8 +46,8 @@ func (s *StubMailer) Send(sender, recipient mail.Address,
 	}
 
 	mail := StubMail{
-		From:    sender.Address,
-		To:      recipient.Address,
+		From:    sender,
+		To:      recipient,
 		Content: content.String(),
 	}
 	s.SentMails = append(s.SentMails, mail)

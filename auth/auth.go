@@ -9,7 +9,6 @@ import (
 	"net/mail"
 	"net/url"
 	"path"
-	"slices"
 	"time"
 
 	"github.com/eldelto/core/storage"
@@ -36,8 +35,7 @@ type Config struct {
 	DefaultSender *mail.Address
 	LoginPath     string
 	LoginRedirect func(cap CapabilityCtx) *url.URL
-	AdminUsers    []mail.Address
-	Users         []mail.Address
+	AdminUser     *mail.Address
 }
 
 type Service struct {
@@ -95,15 +93,9 @@ func NewService(config Config, store *storage.Storage,
 	return &s
 }
 
-func containsMail(other mail.Address) func(m mail.Address) bool {
-	return func(m mail.Address) bool {
-		return m.Address == other.Address
-	}
-}
-
 func (s *Service) provisionUsers() {
 	// Skip provisioning if nothing is configured.
-	if len(s.config.AdminUsers) == 0 && len(s.config.Users) == 0 {
+	if s.config.AdminUser == nil {
 		return
 	}
 
@@ -113,40 +105,13 @@ func (s *Service) provisionUsers() {
 	scopes.Add(PermissionRead, "/user/*")
 	err := AsServiceUser(scopes, func(ctx context.Context) error {
 		return s.store.Write(func(tx storage.WriteTx) error {
-			users, err := storage.ListAll[*User](tx, userBucket)
-			if err != nil {
-				return err
-			}
-
-			for _, m := range s.config.Users {
-				if _, err := provisionUser(ctx, tx, m, RoleUser); err != nil {
-					return err
-				}
-			}
-
-			for _, m := range s.config.AdminUsers {
-				if _, err := provisionUser(ctx, tx, m, RoleAdmin); err != nil {
-					return err
-				}
-			}
-
-			for _, u := range users {
-				if slices.ContainsFunc(s.config.AdminUsers, containsMail(u.Email)) || slices.ContainsFunc(s.config.Users, containsMail(u.Email)) {
-					continue
-				}
-
-				if err := deleteUser(ctx, tx, u); err != nil {
-					return err
-				}
-			}
-
-			return nil
+			_, err := provisionUser(ctx, tx, *s.config.AdminUser, RoleAdmin)
+			return err
 		})
 	})
 	if err != nil {
 		log.Printf("provision users: %v", err)
 	}
-
 }
 
 func (s *Service) sendMagicLink(ctx context.Context, tx storage.WriteTx, email mail.Address) error {
@@ -195,18 +160,16 @@ func userEmailResource(email mail.Address, parts ...string) Resource {
 }
 
 func createUserScopes(u *User) Scopes {
-	fmt.Println(u)
 	scopes := Scopes{}
-	switch u.Role {
-	case RoleUser:
-		scopes.Add(PermissionOwner, NewResource("user", u.ID.String()))
-		scopes.Add(PermissionOwner, NewResource("user", u.ID.String(), "**"))
-		scopes.Add(PermissionRead, NewResource("user", "me"))
 
-	case RoleAdmin:
+	if u.Role >= RoleUser {
 		scopes.Add(PermissionOwner, NewResource("user", u.ID.String()))
 		scopes.Add(PermissionOwner, NewResource("user", u.ID.String(), "**"))
 		scopes.Add(PermissionRead, NewResource("user", "me"))
+	}
+
+	if u.Role >= RoleAdmin {
+		scopes.Add(PermissionRead, NewResource("user", "*"))
 		scopes.Add(PermissionWrite, NewResource("admin", "user"))
 		scopes.Add(PermissionWrite, NewResource("admin", "user", "**"))
 	}
@@ -346,7 +309,6 @@ func redirectToLogin(w http.ResponseWriter, r *http.Request, path string) {
 }
 
 func (s *Service) fromCookie(r *http.Request) (CapabilityID, *Capability, error) {
-	// TODO: Move the cache so we return the full Capability for the session ID?
 	cookie, err := r.Cookie(sessionCookieName)
 	if err != nil {
 		return CapabilityID{}, nil, fmt.Errorf("no session cookie found: resource=%q, err=%w",
@@ -382,7 +344,6 @@ func (s *Service) Middleware() func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			capID, cap, err := s.fromCookie(r)
 			if err != nil {
-				log.Println(err)
 				redirectToLogin(w, r, s.config.LoginPath)
 				return
 			}
@@ -414,7 +375,6 @@ func (s *Service) Middleware() func(next http.Handler) http.Handler {
 }
 
 // - Create long-lived capability for /user/:id/*
-// - Revoke login token
 
 // Pros
 // - One auth path for everything

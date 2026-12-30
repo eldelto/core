@@ -41,7 +41,7 @@ func Me(ctx context.Context, tx storage.ReadTx) *User {
 
 func GetUser(ctx context.Context, tx storage.ReadTx, id storage.UserID) (*User, error) {
 	cap := FromContext(ctx)
-	if err := cap.Requires(PermissionRead, adminUserResource(id)); err != nil {
+	if err := cap.Requires(PermissionRead, userResource(id)); err != nil {
 		return nil, err
 	}
 

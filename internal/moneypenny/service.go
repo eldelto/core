@@ -34,7 +34,7 @@ func (ec EuroCent) String() string {
 	euro := strconv.Itoa(int(ec) / 100)
 	cent := fmt.Sprintf("%02d", int(ec)%100)
 	// TODO: Proper localization?
-	return euro + "." + cent
+	return euro + "." + cent + "€"
 }
 
 func (ec *EuroCent) Parse(val string) error {

@@ -13,7 +13,7 @@ require (
 	github.com/starfederation/datastar-go v1.2.2
 	go.bug.st/serial v1.8.0
 	go.etcd.io/bbolt v1.5.1
-	golang.org/x/crypto v0.62.0
+	golang.org/x/crypto v0.61.0
 	golang.org/x/exp v0.0.0-20261221221335-b60be12c2001
 	golang.org/x/net v0.65.0
 	golang.org/x/sync v0.25.0

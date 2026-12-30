@@ -5,7 +5,7 @@
 <form data-on:submit="@put('{{.User.ID}}', {contentType: 'form'})">
   {{formFieldsFor .Form}}
   <button>Save</button>
-  <a href=".">Cancel</a>
+  <a href="/admin/user">Cancel</a>
 </form>
 
 {{end}}

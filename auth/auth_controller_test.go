@@ -76,10 +76,10 @@ func createUserAsAdmin(t TI, tx storage.WriteTx, rawEmail string) *User {
 	return user
 }
 
-func extractCodeFromEmail(content string) *string {
-	r := regexp.MustCompile(`<h2>([^<>]+)</h2>`)
+var emailCodeRegex = regexp.MustCompile(`<h2>([^<>]+)</h2>`)
 
-	matches := r.FindStringSubmatch(content)
+func extractCodeFromEmail(content string) *string {
+	matches := emailCodeRegex.FindStringSubmatch(content)
 	if len(matches) != 2 {
 		return nil
 	}

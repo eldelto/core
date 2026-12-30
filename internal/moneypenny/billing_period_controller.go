@@ -20,6 +20,7 @@ var (
 	billingPeriodTemplate  = templater.GetP("billingPeriod.html")
 	billingPeriodsTemplate = templater.GetP("billingPeriods.html")
 	budgetPotsTemplate     = templater.GetP("budgetPots.html")
+	budgetPotTemplate      = templater.GetP("budgetPot.html")
 )
 
 func NewBillingPeriodController(store *storage.Storage) chi.Router {
@@ -37,6 +38,8 @@ func NewBillingPeriodController(store *storage.Storage) chi.Router {
 		errorHandlers.Handle(createBudgetPotHandler(store)))
 	// r.Put("/{periodID}/budgetPot/{budgetPotID}",
 	//errorHandlers.Handle(updateBudgetPotHandler(service)))
+	r.Get("/{billingPeriodID}/budgetPot/{budgetPotCategory}",
+		errorHandlers.Handle(budgetPotHandler(store)))
 	r.Delete("/{billingPeriodID}/budgetPot/{budgetPotCategory}",
 		errorHandlers.Handle(deleteBudgetPotHandler(store)))
 
@@ -380,6 +383,58 @@ func createBudgetPotHandler(store *storage.Storage) web.Handler {
 
 			return updateBillingPeriod(r.Context(), tx, bp)
 		})
+	}
+}
+
+type budgetPotData struct {
+	BudgetPot BudgetPot
+	Transfers []Transfer
+	Today     string
+}
+
+func budgetPotHandler(store *storage.Storage) web.Handler {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		userID, err := web.UserIDFromURLParam(r)
+		if err != nil {
+			return err
+		}
+
+		id, err := web.URLParamAsUUID(r, "billingPeriodID")
+		if err != nil {
+			return err
+		}
+
+		categoryName := chi.URLParam(r, "budgetPotCategory")
+
+		var bp *BillingPeriod
+		err = store.Read(func(tx storage.ReadTx) error {
+			bp, err = getBillingPeriod(r.Context(), tx, userID, BillingPeriodID(id))
+			return err
+		})
+		if err != nil {
+			return err
+		}
+
+		now := time.Now()
+		data := budgetPotData{
+			Today:     now.Format(time.DateOnly),
+			Transfers: []Transfer{},
+		}
+
+		for _, p := range bp.BudgetPots {
+			if p.CategoryName == categoryName {
+				data.BudgetPot = p
+				break
+			}
+		}
+
+		for _, t := range bp.Transfers {
+			if t.CategoryName == categoryName {
+				data.Transfers = append(data.Transfers, t)
+			}
+		}
+
+		return budgetPotTemplate.Execute(w, data)
 	}
 }
 

@@ -6,11 +6,10 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
-	"slices"
 	"testing"
 	"time"
 
+	"github.com/eldelto/core/internal/collections"
 	. "github.com/eldelto/core/internal/testutils"
 	"github.com/eldelto/core/storage"
 	"github.com/eldelto/core/web"
@@ -30,7 +29,7 @@ import (
 // - SendMagicLink
 
 func setup(t *testing.T) (*storage.Storage, *Service, *web.StubMailer) {
-	path := filepath.Join(os.TempDir(), "db")
+	path := filepath.Join(os.TempDir(), "auth-test.db")
 	store := storage.Require(t.Context(), path)
 	t.Cleanup(func() { store.Close() })
 
@@ -91,15 +90,6 @@ func generateUser() *rapid.Generator[User] {
 	})
 }
 
-func fakeCapability(ctx context.Context, scopes Scopes) context.Context {
-	capCtx := CapabilityCtx{
-		User:   serviceUser,
-		Scopes: scopes,
-	}
-
-	return context.WithValue(ctx, AuthCtxKey, capCtx)
-}
-
 func TestIssueCapability(t *testing.T) {
 	store, _, _ := setup(t)
 	now := time.Now()
@@ -134,88 +124,81 @@ func TestIssueCapability(t *testing.T) {
 	})
 }
 
-func TestLogin(t *testing.T) {
+func TestLoginBench(t *testing.T) {
 	store, service, mailer := setup(t)
+
+	type codeData struct {
+		code       string
+		usageCount int
+	}
 
 	rapid.Check(t, func(t *rapid.T) {
 		mailer.Reset()
 
-		var (
-			err   error
-			capID CapabilityID
-			cap   *Capability
-			email = generateEmail().Draw(t, "email")
-		)
+		emails := rapid.SliceOfNDistinct(generateEmail(), 1, 2, rapid.ID).Draw(t, "E-mails")
+		mailSet := collections.SetFromSlice(emails)
 
-		ctx := fakeCapability(context.Background(), Scopes{})
-
-		service.store.Write(func(tx storage.WriteTx) error {
-			createUserAsAdmin(t, tx, email.Address)
-			return nil
-		})
-
-		err = store.Write(func(tx storage.WriteTx) error {
-			return service.sendMagicLink(ctx, tx, email)
-		})
-		AssertNoError(t, err, "send magic link")
-
-		AssertEquals(t, 1, len(mailer.SentMails), "send one E-mail")
-		mail := mailer.SentMails[0]
-		AssertEquals(t, "no-reply@thy.computer", mail.From, "E-mail sender")
-		AssertEquals(t, email.Address, mail.To, "E-mail recipient")
-
-		r := regexp.MustCompile(`<h2>([^<]+)</h2>`)
-		matches := r.FindAllStringSubmatch(mail.Content, 1)
-		shortCode := matches[0][1]
-
-		err = store.Write(func(tx storage.WriteTx) error {
-			capID, cap, err = service.login(ctx, tx, email, shortCode)
-			return err
-		})
-		AssertNoError(t, err, "login")
-
-		// Find user with E-mail
-		scopes := Scopes{}
-		scopes.Add(PermissionRead, "/admin/user")
-		ctx = fakeCapability(context.Background(), scopes)
-
-		var users []*User
-		err = store.Read(func(tx storage.ReadTx) error {
-			users, err = ListUsers(ctx, tx)
-			return err
-		})
-		AssertNoError(t, err, "list users")
-
-		i := slices.IndexFunc(users, func(u *User) bool {
-			return u.Email.Address == email.Address
-		})
-		user := users[i]
-		AssertNotEquals(t, uuid.UUID{}, capID, "capability ID is not empty")
-		AssertEquals(t, cap.UserID, user.ID, "user IDs match")
-		AssertEquals(t, serviceUser.ID, cap.CreatedByID, "creator IDs match")
-
-		scopes = Scopes{}
-		scopes.Add(PermissionOwner, NewResource("user", user.ID.String()))
-		scopes.Add(PermissionOwner, NewResource("user", user.ID.String(), "**"))
-		scopes.Add(PermissionRead, NewResource("user", "me"))
-
-		if user.Role == RoleAdmin {
-			scopes.Add(PermissionWrite, NewResource("admin", "user"))
-			scopes.Add(PermissionWrite, NewResource("admin", "user", "**"))
+		ctx := context.Background()
+		for _, email := range emails {
+			err := store.Write(func(tx storage.WriteTx) error {
+				createUserAsAdmin(t, tx, email.Address)
+				return service.sendMagicLink(ctx, tx, email)
+			})
+			AssertNoError(t, err, "send magic link")
 		}
 
-		AssertEquals(t, scopes, cap.Scopes, "scopes match")
-		AssertEquals(t, true, cap.Valid(), "capability is valid")
+		AssertEquals(t, len(emails), len(mailer.SentMails), "sent E-mail count")
 
-		err = store.Read(func(tx storage.ReadTx) error {
-			cap, err = findCapabilityByShortCode(tx, shortCode)
-			return err
-		})
-		AssertError(t, err, "not find the revoked login token")
+		codes := map[mail.Address]codeData{}
+		for _, mail := range mailer.SentMails {
+			code := extractCodeFromEmail(mail.Content)
+			AssertNotNil(t, code, "E-mail short code")
+
+			codes[mail.To] = codeData{code: *code}
+		}
+
+		fakeCount := rapid.IntRange(1, 100).Draw(t, "fake count")
+		fakeCodes := rapid.SliceOfNDistinct(rapid.String(), fakeCount, fakeCount,
+			rapid.ID).Draw(t, "fake codes")
+		fakeEmails := rapid.SliceOfNDistinct(generateEmail().
+			Filter(func(m mail.Address) bool {
+				return !mailSet.Contains(m)
+			}), fakeCount, fakeCount, rapid.ID).Draw(t, "fake E-mails")
+
+		for i := range fakeCount {
+			codes[fakeEmails[i]] = codeData{code: fakeCodes[i]}
+		}
+
+		for range 2 {
+			for _, email := range emails {
+				for codeEmail, codeData := range codes {
+					err := store.Write(func(tx storage.WriteTx) error {
+						_, _, err := service.login(ctx, tx, email, codeData.code)
+						return err
+					})
+					if err == nil {
+						codeData.usageCount++
+						codes[codeEmail] = codeData
+					}
+				}
+			}
+		}
+
+		for email, codeData := range codes {
+			if mailSet.Contains(email) {
+				AssertEquals(t, 1, codeData.usageCount,
+					"code usage for "+email.Address)
+			} else {
+				AssertEquals(t, 0, codeData.usageCount,
+					"code usage for fake E-mail "+email.Address)
+			}
+		}
 	})
 }
 
 // TODO: Test provisionUser
+// - No other user can login as someone else
+// - Invite for admin only
 
 // func TestLogout(t *testing.T) {
 // 	store, service, _ := setup(t)

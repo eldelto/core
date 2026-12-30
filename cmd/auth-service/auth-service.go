@@ -43,8 +43,7 @@ func main() {
 	smtpHost := conf.EnvVarWithDefault("SMTP_HOST", "localhost")
 	smtpPort := conf.IntEnvVarWithDefault("SMTP_PORT", 587)
 
-	adminUsers := conf.RequireEmailsEnvVar("AUTH_ADMIN_USERS")
-	users := conf.EmailsEnvVar("AUTH_USERS")
+	adminUser := conf.RequireEmailEnvVar("AUTH_ADMIN_USER")
 
 	// Services
 	bolt, err := bbolt.Open(dbPath, 0600, nil)
@@ -81,8 +80,7 @@ func main() {
 			}
 			return u
 		},
-		AdminUsers: adminUsers,
-		Users:      users,
+		AdminUser: adminUser,
 	}
 	authService := auth.NewService(config, store, mailer,
 		auth.InviteTemplate,

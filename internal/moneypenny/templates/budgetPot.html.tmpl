@@ -1,0 +1,13 @@
+{{define "content"}}
+
+<div data-init="@get('budgetPot/{{.BudgetPot.CategoryName}}/sse')" style="display:none;"></div>
+
+{{range .Transfers}}
+<div class="transfer">
+  <span>{{.DateTime}} </span>
+  <span>{{.Description}} </span>
+  <span class="amount">{{.Amount}} </span>
+</div>
+{{end}}
+
+{{end}}
