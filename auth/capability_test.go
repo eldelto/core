@@ -60,6 +60,7 @@ func generateInvalidResourceSegment() *rapid.Generator[string] {
 func generateResourceSegments() *rapid.Generator[[]string] {
 	return rapid.Custom(func(t *rapid.T) []string {
 		segmentCount := rapid.UintRange(1, 100).Draw(t, "resource segment count")
+		// TODO: Use rapid.SliceOfN
 		segments := make([]string, segmentCount)
 		for i := range segments {
 			segments[i] = generateResourceSegment().Draw(t, "resource segment")

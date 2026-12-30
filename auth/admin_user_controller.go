@@ -136,7 +136,7 @@ func adminUpdateUserHandler(service *Service) web.Handler {
 			user.Email = mail.Address(form.Email)
 			user.Role = ParseRole(form.Role.Value)
 
-			return updateUser(r.Context(), tx, *user)
+			return updateUser(r.Context(), tx, user)
 		})
 	}
 }
@@ -149,15 +149,13 @@ func adminDeleteUserHandler(service *Service) web.Handler {
 		}
 		userID := storage.UserID(id)
 
-		// TODO: Move to service
 		return service.store.Write(func(tx storage.WriteTx) error {
 			user, err := GetUser(r.Context(), tx, userID)
 			if err != nil {
 				return err
 			}
-			user.Status = StatusDeletionPending
 
-			return updateUser(r.Context(), tx, *user)
+			return deleteUser(r.Context(), tx, user)
 		})
 	}
 }

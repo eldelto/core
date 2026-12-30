@@ -2,8 +2,10 @@ package conf
 
 import (
 	"log"
+	"net/mail"
 	"os"
 	"strconv"
+	"strings"
 )
 
 func RequireEnvVar(key string) string {
@@ -53,4 +55,35 @@ func IntEnvVarWithDefault(key string, fallback int64) int64 {
 	}
 
 	return value
+}
+
+func EmailsEnvVar(key string) []mail.Address {
+	emails := []mail.Address{}
+
+	value := EnvVarWithDefault(key, "")
+	if value == "" {
+		return emails
+	}
+	rawEmails := strings.Split(value, ",")
+
+	emails = make([]mail.Address, len(rawEmails))
+	for i, rawEmail := range rawEmails {
+		email, err := mail.ParseAddress(rawEmail)
+		if err != nil {
+			log.Fatalf("value %q of environment variable %q is not a valid E-mail address", rawEmail, key)
+		}
+
+		emails[i] = *email
+	}
+
+	return emails
+}
+
+func RequireEmailsEnvVar(key string) []mail.Address {
+	emails := EmailsEnvVar(key)
+	if len(emails) < 1 {
+		log.Fatalf("environment variable %q must contain at least one valid E-mail address", key)
+	}
+
+	return emails
 }

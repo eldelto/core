@@ -198,8 +198,12 @@ func TestLogin(t *testing.T) {
 		scopes.Add(PermissionOwner, NewResource("user", user.ID.String()))
 		scopes.Add(PermissionOwner, NewResource("user", user.ID.String(), "**"))
 		scopes.Add(PermissionRead, NewResource("user", "me"))
-		scopes.Add(PermissionWrite, NewResource("admin", "user"))
-		scopes.Add(PermissionWrite, NewResource("admin", "user", "**"))
+
+		if user.Role == RoleAdmin {
+			scopes.Add(PermissionWrite, NewResource("admin", "user"))
+			scopes.Add(PermissionWrite, NewResource("admin", "user", "**"))
+		}
+
 		AssertEquals(t, scopes, cap.Scopes, "scopes match")
 		AssertEquals(t, true, cap.Valid(), "capability is valid")
 
@@ -210,6 +214,8 @@ func TestLogin(t *testing.T) {
 		AssertError(t, err, "not find the revoked login token")
 	})
 }
+
+// TODO: Test provisionUser
 
 // func TestLogout(t *testing.T) {
 // 	store, service, _ := setup(t)

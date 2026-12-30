@@ -2,7 +2,6 @@ package auth
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"html/template"
 	"log"
@@ -10,6 +9,7 @@ import (
 	"net/mail"
 	"net/url"
 	"path"
+	"slices"
 	"time"
 
 	"github.com/eldelto/core/storage"
@@ -36,6 +36,8 @@ type Config struct {
 	DefaultSender *mail.Address
 	LoginPath     string
 	LoginRedirect func(cap CapabilityCtx) *url.URL
+	AdminUsers    []mail.Address
+	Users         []mail.Address
 }
 
 type Service struct {
@@ -80,13 +82,71 @@ func NewService(config Config, store *storage.Storage,
 		config.LoginPath = "/auth/login"
 	}
 
-	return &Service{
+	s := Service{
 		config:            config,
 		store:             store,
 		mailer:            mailer,
 		inviteTemplate:    inviteTemplate,
 		magicLinkTemplate: magicLinkTemplate,
 	}
+
+	go s.provisionUsers()
+
+	return &s
+}
+
+func containsMail(other mail.Address) func(m mail.Address) bool {
+	return func(m mail.Address) bool {
+		return m.Address == other.Address
+	}
+}
+
+func (s *Service) provisionUsers() {
+	// Skip provisioning if nothing is configured.
+	if len(s.config.AdminUsers) == 0 && len(s.config.Users) == 0 {
+		return
+	}
+
+	scopes := Scopes{}
+	scopes.Add(PermissionWrite, "/admin/user")
+	scopes.Add(PermissionWrite, "/admin/user/*")
+	scopes.Add(PermissionRead, "/user/*")
+	err := AsServiceUser(scopes, func(ctx context.Context) error {
+		return s.store.Write(func(tx storage.WriteTx) error {
+			users, err := storage.ListAll[*User](tx, userBucket)
+			if err != nil {
+				return err
+			}
+
+			for _, m := range s.config.Users {
+				if _, err := provisionUser(ctx, tx, m, RoleUser); err != nil {
+					return err
+				}
+			}
+
+			for _, m := range s.config.AdminUsers {
+				if _, err := provisionUser(ctx, tx, m, RoleAdmin); err != nil {
+					return err
+				}
+			}
+
+			for _, u := range users {
+				if slices.ContainsFunc(s.config.AdminUsers, containsMail(u.Email)) || slices.ContainsFunc(s.config.Users, containsMail(u.Email)) {
+					continue
+				}
+
+				if err := deleteUser(ctx, tx, u); err != nil {
+					return err
+				}
+			}
+
+			return nil
+		})
+	})
+	if err != nil {
+		log.Printf("provision users: %v", err)
+	}
+
 }
 
 func (s *Service) sendMagicLink(ctx context.Context, tx storage.WriteTx, email mail.Address) error {
@@ -134,69 +194,8 @@ func userEmailResource(email mail.Address, parts ...string) Resource {
 	return Resource(path)
 }
 
-func findUserByEmail(ctx context.Context, tx storage.ReadTx, email mail.Address) (*User, error) {
-	cap := FromContext(ctx)
-	if err := cap.Requires(PermissionRead, userEmailResource(email)); err != nil {
-		return nil, err
-	}
-
-	return storage.LoadFunc[*User](tx, userBucket, func(u *User) bool {
-		return u.Email.Address == email.Address && !u.Deleted()
-	})
-}
-
-func determineUserRole(tx storage.ReadTx) (Role, error) {
-	// TODO: This does not work as expected.
-	count, err := storage.Count(tx, userBucket)
-	if err != nil {
-		return 0, err
-	}
-
-	if count == 0 {
-		return RoleAdmin, nil
-	}
-	return RoleUser, nil
-}
-
-func createUser(ctx context.Context, tx storage.WriteTx,
-	email mail.Address) (*User, error) {
-	cap := FromContext(ctx)
-	if err := cap.Requires(PermissionWrite, "/admin/user"); err != nil {
-		return nil, err
-	}
-
-	user, err := findUserByEmail(ctx, tx, email)
-	switch {
-	case err == nil:
-		return user, nil
-	case !errors.Is(err, storage.ErrNotFound):
-		return nil, err
-	}
-
-	id, err := uuid.NewRandom()
-	if err != nil {
-		return nil, fmt.Errorf("create user ID: err=%w", err)
-	}
-
-	role, err := determineUserRole(tx)
-	if err != nil {
-		return nil, fmt.Errorf("create user ID: err=%w", err)
-	}
-
-	user = &User{
-		ID:    storage.UserID(id),
-		Email: email,
-		Role:  role,
-	}
-
-	if err := storage.Store(tx, userBucket, user, cap.User.ID); err != nil {
-		return nil, fmt.Errorf("create user: err=%w", err)
-	}
-
-	return user, nil
-}
-
 func createUserScopes(u *User) Scopes {
+	fmt.Println(u)
 	scopes := Scopes{}
 	switch u.Role {
 	case RoleUser:
@@ -240,16 +239,6 @@ func (s *Service) invite(ctx context.Context, tx storage.WriteTx, email mail.Add
 		email, s.inviteTemplate, data)
 }
 
-// TODO: Move to user file?
-func (s *Service) ensureActive(ctx context.Context, tx storage.WriteTx, u *User) error {
-	if u.Status == StatusActive {
-		return nil
-	}
-
-	u.Status = StatusActive
-	return updateUser(ctx, tx, *u)
-}
-
 func (s *Service) login(ctx context.Context, tx storage.WriteTx,
 	email mail.Address, shortCode string) (CapabilityID, *Capability, error) {
 	capability, err := findCapabilityByShortCode(tx, shortCode)
@@ -277,20 +266,11 @@ func (s *Service) login(ctx context.Context, tx storage.WriteTx,
 		return CapabilityID{}, nil, fmt.Errorf("login: err=%w", err)
 	}
 
-	scopes := Scopes{}
-	scopes.Add(PermissionWrite, adminUserResource(user.ID))
-	err = AsServiceUser(scopes, func(ctx context.Context) error {
-		return s.ensureActive(ctx, tx, user)
-	})
-	if err != nil {
-		return CapabilityID{}, nil, fmt.Errorf("login: err=%w", err)
-	}
-
 	var capabilityID CapabilityID
-	scopes = Scopes{}
+	scopes := Scopes{}
 	scopes.Add(PermissionWrite, userResource(user.ID))
 	err = AsServiceUser(scopes, func(ctx context.Context) error {
-		scopes = createUserScopes(user)
+		scopes := createUserScopes(user)
 		capabilityID, capability, err = IssueCapability(ctx, tx, *user, scopes,
 			loginTokenValidity)
 		return err
