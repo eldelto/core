@@ -401,3 +401,89 @@ func (s *Service) Middleware() func(next http.Handler) http.Handler {
 // Shares
 // Read & write permissions
 // Only the resource owner is allowed to create a share
+
+// TODO: Findings from the auth review on 2026-12-31. Items marked with
+// [x] were reproduced with a test, the others come from reading the code.
+//
+// 1. Access & secrets (logs everyone out once because of the new hash)
+//
+// - [x] Deleted and demoted users keep their access for up to 30 days
+//   because scopes are fixed at login. Set should reject users that are
+//   Deleted() and deleteUser as well as role changes should revoke all
+//   capabilities of the user.
+// - [x] Middleware logs the raw capability ID, which is the session
+//   token. Log the hash or the user ID instead. The errors returned by
+//   fromCookie contain it as well.
+// - Short codes are stored in plaintext and are just the base64 encoded
+//   capability ID. Store only a hash and hash the submitted code before
+//   the lookup. If codes ever become short enough to type, use an HMAC
+//   with a key outside of the DB and limit the attempts.
+// - web.NewMailer falls back to StubMailer without SMTP credentials,
+//   which logs whole E-mails including login codes. Refuse to start in
+//   production instead.
+// - Replace argon2 with SHA-256 in hash() and drop the LRU cache. The IDs
+//   have 122 random bits, so a slow hash adds no protection, but every
+//   made-up session cookie costs ~50 ms and 64 MB (denial of service).
+//   It also makes up nearly all of the TestLoginBench runtime.
+// - Use t.TempDir() for the test DBs instead of the shared auth-test.db.
+//
+// 2. Availability
+//
+// - POST /auth/login has no rate limit, so anyone can flood the inbox of
+//   a known user and grow the DB.
+// - E-mails are sent inside of the write transaction and smtp.SendMail
+//   has no overall timeout, so a slow mail server blocks all writes. Send
+//   them after the commit and with a timeout.
+// - [x] Logout fails for everyone once a capability had no new revision
+//   for a year. RunMaintenance deletes all its revisions but leaves the
+//   empty nested bucket behind, which makes storage.ListAll return
+//   ErrNotFound. Delete empty nested buckets during maintenance and skip
+//   them in ListAll, ListFunc and LoadFunc. Also only revoke capabilities
+//   that are still valid, otherwise old ones never expire.
+// - Requests can trigger panics:
+//   - [x] Missing form fields in web.ParseForm (works without a login)
+//   - [x] Paths like "/", "/user/a*b" or "/user/a..b" in NewResource,
+//     called by Middleware
+//   - Unknown roles in ParseRole, called by adminUpdateUserHandler
+//
+// 3. Correctness
+//
+// - [x] Some E-mail addresses can't log in. Non-ASCII ones are rejected
+//   because userEmailResource escapes them but NewResource unescapes
+//   them again, '*' and '%' panic. Scoping by user ID would avoid this.
+// - [x] E-mail addresses are neither normalised (case) nor unique,
+//   updateUser accepts an address that is already taken.
+// - [x] Overlapping wildcard scopes give random results because
+//   prefixSearch returns the first match of a map iteration. The most
+//   specific match should win.
+// - sendMagicLink ignores the error of IssueShortLivedCapability and
+//   would send an empty code.
+// - ErrUnautorized has no error handler, so missing permissions in
+//   handlers and a wrong E-mail in /auth/verify return a 500.
+// - [x] /admin/user/ (trailing slash) is forbidden for admins.
+//
+// 4. Hardening
+//
+// - [x] IssueCapability doesn't limit the scopes to those of the issuer,
+//   so a normal user's context can issue a capability for /admin/**. Not
+//   reachable via a route today but the function is exported.
+// - Login reveals which E-mail addresses exist, as known users get a
+//   slower response and only they can run into mail errors.
+// - Middleware only requires PermissionRead, even for POST, PUT and
+//   DELETE. Handlers that forget their own check are exposed.
+// - logout checks the permission for the passed ID but revokes the
+//   capabilities of the current user.
+// - The services set no HTTP server timeouts and have no explicit CSRF
+//   check (http.CrossOriginProtection).
+//
+// 5. Missing features & cleanup
+//
+// - Logout always ends all sessions, there is no single-session logout.
+// - StatusActive is never set and users with StatusDeletionPending are
+//   never purged.
+// - Money-Penny configures no AdminUser and mounts neither the admin nor
+//   the /error routes, so there seems to be no way to create the first
+//   user and forbidden requests redirect to a missing page.
+// - findUserByEmail scans all users.
+// - Missing tests: admin routes, expired capabilities, provisioning and
+//   forbidden access.
