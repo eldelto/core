@@ -91,7 +91,7 @@ func jsonRequest(httpMethod string,
 	request.Header.Add("Content-Type", "application/json")
 
 	for key, value := range headers {
-		request.Header.Add(key, value)
+		request.Header.Set(key, value)
 	}
 
 	if host, ok := headers["Host"]; ok {

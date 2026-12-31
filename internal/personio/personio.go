@@ -350,7 +350,7 @@ type Attendance struct {
 }
 
 const (
-	trackAttendanceQuery       query         = "52d040f7dfa51ff8a9a3cd149cd2da58c5d15ed404f2be69e1d081bcab879c83"
+	trackAttendanceQuery       query         = "c0a7a2dbb3078b3809ffe652c0dcbd8bc00a7a908cb94982c2b43e27ed95483a"
 	trackAttendanceOperation   operationName = "TM_TrackAttendancePeriodsOnDay_v2026071301"
 	originWeb                  origin        = "ATTENDANCE_ORIGIN_WEB"
 	deleteAttendancesQuery     query         = "ba5746220742d912960d7f0eb863eac69bbe9039f638f64b68a3cf348d635078"
@@ -381,6 +381,7 @@ func attendanceToGraphqlPeriod(personID string, a Attendance) (graphqlAttendance
 		Type:           periodTypeWork,
 		StartLocalTime: toGraphqlDateTime(a.Start),
 		EndLocalTime:   toGraphqlDateTime(a.End),
+		Comment:        a.Comment,
 		PersonID:       graphqlID{ID: personID},
 		Origin:         originWeb,
 	}, nil
@@ -438,6 +439,7 @@ type graphqlAttendancePeriod struct {
 	Type           string          `json:"type"`
 	StartLocalTime graphqlDateTime `json:"startLocalTime"`
 	EndLocalTime   graphqlDateTime `json:"endLocalTime"`
+	Comment        string          `json:"comment"`
 	PersonID       graphqlID       `json:"personId"`
 	Origin         origin          `json:"origin"`
 }
